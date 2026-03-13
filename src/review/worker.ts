@@ -22,6 +22,26 @@ const EMPTY_RESULT: ReviewResult = {
   checks: { lint: 'skip', typecheck: 'skip', unit: 'skip' },
 }
 
+function formatReviewComment(result: ReviewResult): string {
+  const blockingList = result.blocking_findings.length > 0
+    ? result.blocking_findings.map(f => `- [${f.severity}] ${f.file}: ${f.message}`).join('\n')
+    : '无'
+  const suggestionList = result.suggestions.length > 0
+    ? result.suggestions.map(s => `- ${s.file}: ${s.message}`).join('\n')
+    : '无'
+  return `## 🤖 AI Code Review
+
+**概要：** ${result.summary}
+
+**Blocking 问题（${result.blocking_findings.length}个）：**
+${blockingList}
+
+**建议（${result.suggestions.length}个）：**
+${suggestionList}
+
+**检查结果：** lint: ${result.checks.lint} | typecheck: ${result.checks.typecheck} | unit: ${result.checks.unit}`
+}
+
 export async function runReview(
   client: GitLabClient,
   projectPath: string,
@@ -29,6 +49,7 @@ export async function runReview(
   repoPath: string,
   config: { openrouterApiKey: string; model?: string },
   _checksOverride?: CheckResult,
+  gitlabCommentMode: 'on' | 'off' = 'off',
 ): Promise<ReviewResult> {
   const [mr, changes] = await Promise.all([
     client.getMergeRequest(projectPath, iid),
@@ -90,7 +111,7 @@ export async function runReview(
   const raw = data.choices[0]?.message?.content ?? '{}'
   const aiResult: AIReviewResponse = JSON.parse(raw)
 
-  return {
+  const reviewResult: ReviewResult = {
     summary: aiResult.summary ?? '',
     blocking_findings: [
       ...checkFindings,
@@ -108,4 +129,10 @@ export async function runReview(
       unit: checks.unit,
     },
   }
+
+  if (gitlabCommentMode === 'on') {
+    await client.postMergeRequestNote(projectPath, iid, formatReviewComment(reviewResult))
+  }
+
+  return reviewResult
 }
