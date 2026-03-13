@@ -6,6 +6,8 @@ export interface AppConfig {
   dingtalkWebhookToken: string
   gitlabCommentMode: 'off' | 'on'
   port: number
+  openrouterApiKey?: string
+  dbPath: string
 }
 
 export function loadConfig(env: Record<string, string | undefined>): AppConfig {
@@ -24,5 +26,7 @@ export function loadConfig(env: Record<string, string | undefined>): AppConfig {
     dingtalkWebhookToken: env['DINGTALK_WEBHOOK_TOKEN'] ?? '',
     gitlabCommentMode: (env['GITLAB_COMMENT_MODE'] === 'on' ? 'on' : 'off'),
     port: env['PORT'] ? parseInt(env['PORT'], 10) : 3000,
+    openrouterApiKey: env['OPENROUTER_API_KEY'],
+    dbPath: env['DB_PATH'] ?? './data/tasks.db',
   }
 }
