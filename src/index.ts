@@ -1,5 +1,6 @@
 import 'dotenv/config'
 import Fastify from 'fastify'
+import { spawnSync } from 'child_process'
 import { loadConfig } from './config.js'
 import { createDb } from './store/db.js'
 import { createTaskRepo } from './store/taskRepo.js'
@@ -20,12 +21,13 @@ const app = Fastify({ logger: true })
 
 // POST /message  ← OpenClaw 收到钉钉消息后调这个
 app.post('/message', async (req, reply) => {
-  const { text, replyTarget } = req.body as { text: string; replyTarget?: string }
+  const { text, senderId } = req.body as { text: string; senderId?: string }
   const result = await handleMessage(text, {
     repo,
     client,
+    senderId,
     sendReply: async (msg) => {
-      await notifyDingTalk(msg, replyTarget)
+      await notifyDingTalk(msg, senderId)
     }
   })
   return { replyText: result.replyText, taskId: result.taskId }
@@ -47,20 +49,26 @@ startWorkerRunner({
   repo,
   client,
   config,
-  sendReply: async (msg) => notifyDingTalk(msg)
+  sendReply: async (msg, senderId) => notifyDingTalk(msg, senderId)
 })
 
-async function notifyDingTalk(msg: string, target?: string) {
-  const gatewayUrl = process.env.OPENCLAW_GATEWAY_URL
-  const gatewayToken = process.env.OPENCLAW_GATEWAY_TOKEN
-  if (gatewayUrl && gatewayToken) {
-    await fetch(`${gatewayUrl}/api/message/send`, {
-      method: 'POST',
-      headers: { 'Authorization': `Bearer ${gatewayToken}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ channel: 'dingtalk-connector', message: msg, target })
-    }).catch(e => console.error('notify failed:', e))
-  } else {
-    console.log('[REPLY]', msg)
+async function notifyDingTalk(msg: string, senderId?: string) {
+  try {
+    const target = senderId ?? 'me'
+    const result = spawnSync('openclaw', [
+      'message', 'send',
+      '--channel', 'dingtalk-connector',
+      '--target', target,
+      '--message', msg
+    ], {
+      timeout: 15000,
+      encoding: 'utf8',
+      env: { ...process.env }
+    })
+    if (result.error) throw result.error
+    console.log('[notify]', result.stdout?.trim())
+  } catch (e) {
+    console.error('[notify] failed:', e)
   }
 }
 

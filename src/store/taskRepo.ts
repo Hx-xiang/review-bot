@@ -11,6 +11,7 @@ export interface Task {
   result?: object
   createdAt: number
   updatedAt: number
+  senderId?: string
 }
 
 interface TaskRow {
@@ -21,6 +22,7 @@ interface TaskRow {
   result: string | null
   created_at: number
   updated_at: number
+  sender_id: string | null
 }
 
 function rowToTask(row: TaskRow): Task {
@@ -32,6 +34,7 @@ function rowToTask(row: TaskRow): Task {
     result: row.result ? (JSON.parse(row.result) as object) : undefined,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
+    senderId: row.sender_id ?? undefined,
   }
 }
 
@@ -44,13 +47,17 @@ export function createTaskRepo(db: Database.Database) {
       mr_url     TEXT NOT NULL,
       result     TEXT,
       created_at INTEGER NOT NULL,
-      updated_at INTEGER NOT NULL
+      updated_at INTEGER NOT NULL,
+      sender_id  TEXT
     )
   `)
 
-  const stmtInsert = db.prepare<[string, string, string, number, number]>(`
-    INSERT OR IGNORE INTO tasks (id, key, mr_url, created_at, updated_at)
-    VALUES (?, ?, ?, ?, ?)
+  // Migration: add sender_id to existing tables that lack the column
+  try { db.exec(`ALTER TABLE tasks ADD COLUMN sender_id TEXT`) } catch { /* already exists */ }
+
+  const stmtInsert = db.prepare<[string, string, string, number, number, string | null]>(`
+    INSERT OR IGNORE INTO tasks (id, key, mr_url, created_at, updated_at, sender_id)
+    VALUES (?, ?, ?, ?, ?, ?)
   `)
 
   const stmtFindByKey = db.prepare<[string]>(`
@@ -69,13 +76,13 @@ export function createTaskRepo(db: Database.Database) {
     DELETE FROM tasks WHERE key = ?
   `)
 
-  function createTask(mrUrl: string, key: string): Task {
+  function createTask(mrUrl: string, key: string, senderId?: string): Task {
     const existing = stmtFindByKey.get(key) as TaskRow | undefined
     if (existing) return rowToTask(existing)
 
     const id = crypto.randomUUID()
     const now = Date.now()
-    stmtInsert.run(id, key, mrUrl, now, now)
+    stmtInsert.run(id, key, mrUrl, now, now, senderId ?? null)
     return rowToTask(stmtFindById.get(id) as TaskRow)
   }
 

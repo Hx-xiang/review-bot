@@ -6,6 +6,7 @@ export interface HandlerContext {
   repo: ReturnType<typeof createTaskRepo>
   client: GitLabClient
   sendReply: (text: string) => Promise<void>
+  senderId?: string
 }
 
 export interface HandleResult {
@@ -47,7 +48,7 @@ export async function handleMessage(
   text: string,
   ctx: HandlerContext,
 ): Promise<HandleResult> {
-  const { repo, client } = ctx
+  const { repo, client, senderId } = ctx
 
   let cmd
   try {
@@ -104,7 +105,7 @@ export async function handleMessage(
       if (existing.status === 'failed') {
         // Failed task - delete and retry
         repo.deleteByKey(key)
-        const task = repo.createTask(cmd.mrUrl, key)
+        const task = repo.createTask(cmd.mrUrl, key, senderId)
         return {
           replyText: `❌ 上次审查失败，正在重新提交...\ntask id: ${task.id}`,
           taskId: task.id,
@@ -113,7 +114,7 @@ export async function handleMessage(
     }
 
     // No existing task - create new one
-    const task = repo.createTask(cmd.mrUrl, key)
+    const task = repo.createTask(cmd.mrUrl, key, senderId)
     return {
       replyText: `✅ 已收到，正在 review...\ntask id: ${task.id}`,
       taskId: task.id,

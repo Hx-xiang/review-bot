@@ -9,7 +9,7 @@ export async function startWorkerRunner(deps: {
   repo: ReturnType<typeof createTaskRepo>
   client: GitLabClient
   config: AppConfig
-  sendReply: (text: string) => Promise<void>
+  sendReply: (text: string, senderId?: string) => Promise<void>
 }): Promise<void> {
   const { repo, client, config, sendReply } = deps
 
@@ -60,11 +60,11 @@ export async function startWorkerRunner(deps: {
         `检查: ${checksLine}`,
       ].join('\n')
 
-      await sendReply(replyText)
+      await sendReply(replyText, task.senderId)
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err)
       repo.updateStatus(task.id, 'failed')
-      await sendReply(`❌ review 失败: ${message}`)
+      await sendReply(`❌ review 失败: ${message}`, task.senderId)
     }
   }
 
