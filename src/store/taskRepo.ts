@@ -65,6 +65,10 @@ export function createTaskRepo(db: Database.Database) {
     UPDATE tasks SET status = ?, result = ?, updated_at = ? WHERE id = ?
   `)
 
+  const stmtDeleteByKey = db.prepare<[string]>(`
+    DELETE FROM tasks WHERE key = ?
+  `)
+
   function createTask(mrUrl: string, key: string): Task {
     const existing = stmtFindByKey.get(key) as TaskRow | undefined
     if (existing) return rowToTask(existing)
@@ -91,5 +95,18 @@ export function createTaskRepo(db: Database.Database) {
     return row ? rowToTask(row) : undefined
   }
 
-  return { createTask, findByKey, updateStatus, getTask }
+  const stmtListQueued = db.prepare(`
+    SELECT * FROM tasks WHERE status = 'queued' ORDER BY created_at ASC LIMIT 10
+  `)
+
+  function listQueued(): Task[] {
+    const rows = stmtListQueued.all() as TaskRow[]
+    return rows.map(rowToTask)
+  }
+
+  function deleteByKey(key: string): void {
+    stmtDeleteByKey.run(key)
+  }
+
+  return { createTask, findByKey, updateStatus, getTask, listQueued, deleteByKey }
 }

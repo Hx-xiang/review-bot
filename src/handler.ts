@@ -1,8 +1,10 @@
 import { parseCommand } from './dingtalk/parseCommand.js'
 import type { createTaskRepo } from './store/taskRepo.js'
+import type { GitLabClient } from './gitlab/client.js'
 
 export interface HandlerContext {
   repo: ReturnType<typeof createTaskRepo>
+  client: GitLabClient
   sendReply: (text: string) => Promise<void>
 }
 
@@ -14,25 +16,38 @@ export interface HandleResult {
 const HELP_TEXT = '支持的命令：review <MR_URL> | status <task_id>'
 
 /**
- * Extract idempotency key from MR URL.
- * Uses projectPath + iid (headSha is filled in by the worker).
- * Example: https://gitlab.example.com/group/repo/-/merge_requests/42 → "group/repo:42"
+ * Extract idempotency key from MR URL + headSha.
+ * Uses projectPath + iid + headSha for cache key.
+ * Example: https://gitlab.example.com/group/repo/-/merge_requests/42 + abc123 → "group/repo:42:abc123"
  */
-function extractKey(mrUrl: string): string {
+function extractKey(mrUrl: string, headSha: string): string {
   // Match /<namespace>/<project>/-/merge_requests/<iid>
   const match = mrUrl.match(/\/([^/]+\/[^/]+)\/-\/merge_requests\/(\d+)/)
-  if (match) {
-    return `${match[1]}:${match[2]}`
+  if (!match) {
+    throw new Error(`Cannot parse MR URL: ${mrUrl}`)
   }
-  // Fallback: use the full URL
-  return mrUrl
+  return `${match[1]}:${match[2]}:${headSha}`
+}
+
+/**
+ * Parse project path and iid from MR URL
+ */
+function parseMrUrl(mrUrl: string): { projectPath: string; iid: number } {
+  const match = mrUrl.match(/\/([^/]+\/[^/]+)\/-\/merge_requests\/(\d+)/)
+  if (!match) {
+    throw new Error(`Cannot parse MR URL: ${mrUrl}`)
+  }
+  return {
+    projectPath: match[1],
+    iid: parseInt(match[2], 10),
+  }
 }
 
 export async function handleMessage(
   text: string,
   ctx: HandlerContext,
 ): Promise<HandleResult> {
-  const { repo } = ctx
+  const { repo, client } = ctx
 
   let cmd
   try {
@@ -42,16 +57,62 @@ export async function handleMessage(
   }
 
   if (cmd.action === 'review') {
-    const key = extractKey(cmd.mrUrl)
+    // Parse MR URL to get project path and iid
+    let projectPath: string
+    let iid: number
+    try {
+      const parsed = parseMrUrl(cmd.mrUrl)
+      projectPath = parsed.projectPath
+      iid = parsed.iid
+    } catch (err) {
+      return { replyText: `❌ 无法解析 MR URL: ${(err as Error).message}` }
+    }
+
+    // Fetch MR to get current headSha
+    let headSha: string
+    try {
+      const mr = await client.getMergeRequest(projectPath, iid)
+      headSha = mr.sha
+    } catch (err) {
+      return { replyText: `❌ 获取 MR 信息失败: ${(err as Error).message}` }
+    }
+
+    // Build idempotency key with headSha
+    const key = extractKey(cmd.mrUrl, headSha)
     const existing = repo.findByKey(key)
 
-    if (existing && (existing.status === 'queued' || existing.status === 'running')) {
-      return {
-        replyText: `⏳ 已有任务进行中，task id: ${existing.id}`,
-        taskId: existing.id,
+    // If already exists, return cached result based on status
+    if (existing) {
+      if (existing.status === 'success') {
+        const result = existing.result as { summary?: string; blocking?: number; checks?: unknown[] } | undefined
+        const summary = result?.summary || '无摘要'
+        const blockingCount = result?.blocking || 0
+        const checksCount = result?.checks?.length || 0
+        return {
+          replyText: `✅ 审查已完成（缓存结果）\n\n${summary}\n\n🔴 Blocking: ${blockingCount} | ✅ Checks: ${checksCount}\n\ntask id: ${existing.id}`,
+          taskId: existing.id,
+        }
+      }
+
+      if (existing.status === 'queued' || existing.status === 'running') {
+        return {
+          replyText: `⏳ 正在审查中，task id: ${existing.id}`,
+          taskId: existing.id,
+        }
+      }
+
+      if (existing.status === 'failed') {
+        // Failed task - delete and retry
+        repo.deleteByKey(key)
+        const task = repo.createTask(cmd.mrUrl, key)
+        return {
+          replyText: `❌ 上次审查失败，正在重新提交...\ntask id: ${task.id}`,
+          taskId: task.id,
+        }
       }
     }
 
+    // No existing task - create new one
     const task = repo.createTask(cmd.mrUrl, key)
     return {
       replyText: `✅ 已收到，正在 review...\ntask id: ${task.id}`,

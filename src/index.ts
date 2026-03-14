@@ -1,3 +1,4 @@
+import 'dotenv/config'
 import Fastify from 'fastify'
 import { loadConfig } from './config.js'
 import { createDb } from './store/db.js'
@@ -22,6 +23,7 @@ app.post('/message', async (req, reply) => {
   const { text, replyTarget } = req.body as { text: string; replyTarget?: string }
   const result = await handleMessage(text, {
     repo,
+    client,
     sendReply: async (msg) => {
       await notifyDingTalk(msg, replyTarget)
     }
