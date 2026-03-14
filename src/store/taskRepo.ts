@@ -12,6 +12,7 @@ export interface Task {
   createdAt: number
   updatedAt: number
   senderId?: string
+  conversationId?: string
 }
 
 interface TaskRow {
@@ -23,6 +24,7 @@ interface TaskRow {
   created_at: number
   updated_at: number
   sender_id: string | null
+  conversation_id: string | null
 }
 
 function rowToTask(row: TaskRow): Task {
@@ -35,6 +37,7 @@ function rowToTask(row: TaskRow): Task {
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     senderId: row.sender_id ?? undefined,
+    conversationId: row.conversation_id ?? undefined,
   }
 }
 
@@ -54,10 +57,12 @@ export function createTaskRepo(db: Database.Database) {
 
   // Migration: add sender_id to existing tables that lack the column
   try { db.exec(`ALTER TABLE tasks ADD COLUMN sender_id TEXT`) } catch { /* already exists */ }
+  // Migration: add conversation_id
+  try { db.exec(`ALTER TABLE tasks ADD COLUMN conversation_id TEXT`) } catch { /* already exists */ }
 
-  const stmtInsert = db.prepare<[string, string, string, number, number, string | null]>(`
-    INSERT OR IGNORE INTO tasks (id, key, mr_url, created_at, updated_at, sender_id)
-    VALUES (?, ?, ?, ?, ?, ?)
+  const stmtInsert = db.prepare<[string, string, string, number, number, string | null, string | null]>(`
+    INSERT OR IGNORE INTO tasks (id, key, mr_url, created_at, updated_at, sender_id, conversation_id)
+    VALUES (?, ?, ?, ?, ?, ?, ?)
   `)
 
   const stmtFindByKey = db.prepare<[string]>(`
@@ -76,13 +81,13 @@ export function createTaskRepo(db: Database.Database) {
     DELETE FROM tasks WHERE key = ?
   `)
 
-  function createTask(mrUrl: string, key: string, senderId?: string): Task {
+  function createTask(mrUrl: string, key: string, senderId?: string, conversationId?: string): Task {
     const existing = stmtFindByKey.get(key) as TaskRow | undefined
     if (existing) return rowToTask(existing)
 
     const id = crypto.randomUUID()
     const now = Date.now()
-    stmtInsert.run(id, key, mrUrl, now, now, senderId ?? null)
+    stmtInsert.run(id, key, mrUrl, now, now, senderId ?? null, conversationId ?? null)
     return rowToTask(stmtFindById.get(id) as TaskRow)
   }
 

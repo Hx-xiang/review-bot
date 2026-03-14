@@ -21,13 +21,14 @@ const app = Fastify({ logger: true })
 
 // POST /message  ← OpenClaw 收到钉钉消息后调这个
 app.post('/message', async (req, reply) => {
-  const { text, senderId } = req.body as { text: string; senderId?: string }
+  const { text, senderId, conversationId } = req.body as { text: string; senderId?: string; conversationId?: string }
   const result = await handleMessage(text, {
     repo,
     client,
     senderId,
+    conversationId,
     sendReply: async (msg) => {
-      await notifyDingTalk(msg, senderId)
+      await notifyDingTalk(msg, senderId, conversationId)
     }
   })
   return { replyText: result.replyText, taskId: result.taskId }
@@ -49,17 +50,27 @@ startWorkerRunner({
   repo,
   client,
   config,
-  sendReply: async (msg, senderId) => notifyDingTalk(msg, senderId)
+  sendReply: async (msg, senderId, conversationId) => notifyDingTalk(msg, senderId, conversationId)
 })
 
-async function notifyDingTalk(msg: string, senderId?: string) {
+async function notifyDingTalk(msg: string, senderId?: string, conversationId?: string) {
   try {
-    const target = senderId ?? 'me'
+    const target = conversationId
+      ?? process.env.DINGTALK_DEFAULT_CONVERSATION_ID
+      ?? senderId
+      ?? process.env.DINGTALK_DEFAULT_SENDER_ID
+      ?? 'me'
+
+    // 推群消息时，在消息前加 @staffId
+    const finalMsg = (conversationId || process.env.DINGTALK_DEFAULT_CONVERSATION_ID) && senderId
+      ? `@${senderId} ${msg}`
+      : msg
+
     const result = spawnSync('openclaw', [
       'message', 'send',
       '--channel', 'dingtalk-connector',
       '--target', target,
-      '--message', msg
+      '--message', finalMsg
     ], {
       timeout: 15000,
       encoding: 'utf8',

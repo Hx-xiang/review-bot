@@ -74,7 +74,7 @@ describe('handleMessage', () => {
     })
 
     expect(client.getMergeRequest).toHaveBeenCalledWith('mygroup/myrepo', 42)
-    expect(repo.createTask).toHaveBeenCalledWith(mrUrl, 'mygroup/myrepo:42:abc123', undefined)
+    expect(repo.createTask).toHaveBeenCalledWith(mrUrl, 'mygroup/myrepo:42:abc123', undefined, undefined)
     expect(result.replyText).toContain('✅ 已收到，正在 review')
     expect(result.replyText).toContain('task-123')
     expect(result.taskId).toBe('task-123')
@@ -139,7 +139,7 @@ describe('handleMessage', () => {
       sendReply,
     })
 
-    expect(repo.createTask).toHaveBeenCalledWith(mrUrl, 'mygroup/myrepo:42:new456', undefined)
+    expect(repo.createTask).toHaveBeenCalledWith(mrUrl, 'mygroup/myrepo:42:new456', undefined, undefined)
     expect(result.replyText).toContain('✅ 已收到，正在 review')
     expect(result.taskId).toBe('task-new')
   })
@@ -221,7 +221,7 @@ describe('handleMessage', () => {
     })
 
     expect(repo.deleteByKey).toHaveBeenCalledWith('mygroup/myrepo:42:abc123')
-    expect(repo.createTask).toHaveBeenCalledWith(mrUrl, 'mygroup/myrepo:42:abc123', undefined)
+    expect(repo.createTask).toHaveBeenCalledWith(mrUrl, 'mygroup/myrepo:42:abc123', undefined, undefined)
     expect(result.replyText).toContain('❌ 上次审查失败，正在重新提交')
     expect(result.taskId).toBe('task-retry')
   })
