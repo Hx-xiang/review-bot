@@ -11,3 +11,4 @@ logs/
 coverage/
 .DS_Store
 .worktrees/
+ai-docs/decisions/
