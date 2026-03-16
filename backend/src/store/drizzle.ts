@@ -1,0 +1,333 @@
+import { and, asc, eq } from 'drizzle-orm'
+import type { MySql2Database } from 'drizzle-orm/mysql2'
+import {
+  auditEvents,
+  projectRuleBindings,
+  rules,
+  taskRuleSnapshots,
+  tasks,
+} from './schema.js'
+import type {
+  AuditEvent,
+  AuditRepo,
+  CreateProjectRuleBindingInput,
+  CreateRuleInput,
+  CreateTaskInput,
+  ProjectRuleBindingRecord,
+  ProjectRuleBindingRepo,
+  ReviewRepositories,
+  RuleRecord,
+  RuleRepo,
+  Task,
+  TaskRepo,
+  TaskRuleSnapshot,
+  TaskRuleSnapshotRepo,
+  TaskStatus,
+} from './types.js'
+
+type ReviewDb = MySql2Database<typeof import('./schema.js')>
+
+function mapTask(row: typeof tasks.$inferSelect): Task {
+  return {
+    id: row.id,
+    key: row.key,
+    status: row.status as TaskStatus,
+    mrUrl: row.mrUrl,
+    projectPath: row.projectPath ?? undefined,
+    mrIid: row.mrIid ?? undefined,
+    headSha: row.headSha ?? undefined,
+    result: row.resultJson ? row.resultJson as object : undefined,
+    senderContext: (
+      row.senderStaffId ||
+      row.senderDingtalkId ||
+      row.senderNick ||
+      row.conversationId ||
+      row.sessionWebhook ||
+      row.sessionWebhookExpiredAt
+    )
+      ? {
+          staffId: row.senderStaffId ?? undefined,
+          dingtalkId: row.senderDingtalkId ?? undefined,
+          nick: row.senderNick ?? undefined,
+          conversationId: row.conversationId ?? undefined,
+          sessionWebhook: row.sessionWebhook ?? undefined,
+          sessionWebhookExpiredAt: row.sessionWebhookExpiredAt ?? undefined,
+        }
+      : undefined,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  }
+}
+
+function mapAuditEvent(row: typeof auditEvents.$inferSelect): AuditEvent {
+  return {
+    id: row.id,
+    taskId: row.taskId,
+    eventType: row.eventType,
+    eventPayload: row.eventPayloadJson ? row.eventPayloadJson as Record<string, unknown> : undefined,
+    createdAt: row.createdAt,
+  }
+}
+
+function mapRuleRecord(row: typeof rules.$inferSelect): RuleRecord {
+  return {
+    id: row.id,
+    name: row.name,
+    code: row.code,
+    description: row.description ?? undefined,
+    enabled: row.enabled,
+    content: row.contentJson as Record<string, unknown>,
+    version: row.version,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  }
+}
+
+function mapBindingRecord(row: typeof projectRuleBindings.$inferSelect): ProjectRuleBindingRecord {
+  return {
+    id: row.id,
+    projectPath: row.projectPath,
+    ruleId: row.ruleId,
+    enabled: row.enabled,
+    priority: row.priority,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  }
+}
+
+function mapTaskRuleSnapshot(row: typeof taskRuleSnapshots.$inferSelect): TaskRuleSnapshot {
+  return {
+    id: row.id,
+    taskId: row.taskId,
+    ruleId: row.ruleId,
+    ruleVersion: row.ruleVersion,
+    content: row.contentJson as Record<string, unknown>,
+    createdAt: row.createdAt,
+  }
+}
+
+export function createDrizzleRepositories(db: ReviewDb): ReviewRepositories {
+  const auditRepo: AuditRepo = {
+    async recordEvent(taskId, eventType, eventPayload) {
+      const event: typeof auditEvents.$inferInsert = {
+        id: crypto.randomUUID(),
+        taskId,
+        eventType,
+        eventPayloadJson: eventPayload,
+        createdAt: Date.now(),
+      }
+
+      await db.insert(auditEvents).values(event)
+      return mapAuditEvent(event as typeof auditEvents.$inferSelect)
+    },
+
+    async listByTask(taskId) {
+      const rows = await db
+        .select()
+        .from(auditEvents)
+        .where(eq(auditEvents.taskId, taskId))
+        .orderBy(asc(auditEvents.createdAt))
+
+      return rows.map(mapAuditEvent)
+    },
+  }
+
+  const ruleRepo: RuleRepo = {
+    async upsertRule(input: CreateRuleInput) {
+      const now = Date.now()
+      const record: typeof rules.$inferInsert = {
+        id: input.id ?? crypto.randomUUID(),
+        name: input.name,
+        code: input.code,
+        description: input.description,
+        enabled: input.enabled ?? true,
+        contentJson: input.content,
+        version: input.version ?? 1,
+        createdAt: now,
+        updatedAt: now,
+      }
+
+      await db
+        .insert(rules)
+        .values(record)
+        .onDuplicateKeyUpdate({
+          set: {
+            name: record.name,
+            description: record.description ?? null,
+            enabled: record.enabled,
+            contentJson: record.contentJson,
+            version: record.version,
+            updatedAt: now,
+          },
+        })
+
+      const [row] = await db.select().from(rules).where(eq(rules.code, input.code)).limit(1)
+      return mapRuleRecord(row!)
+    },
+
+    async getRule(id) {
+      const [row] = await db.select().from(rules).where(eq(rules.id, id)).limit(1)
+      return row ? mapRuleRecord(row) : undefined
+    },
+  }
+
+  const projectRuleBindingRepo: ProjectRuleBindingRepo = {
+    async createBinding(input: CreateProjectRuleBindingInput) {
+      const now = Date.now()
+      const record: typeof projectRuleBindings.$inferInsert = {
+        id: input.id ?? crypto.randomUUID(),
+        projectPath: input.projectPath,
+        ruleId: input.ruleId,
+        enabled: input.enabled ?? true,
+        priority: input.priority ?? 100,
+        createdAt: now,
+        updatedAt: now,
+      }
+
+      await db.insert(projectRuleBindings).values(record)
+      return mapBindingRecord(record as typeof projectRuleBindings.$inferSelect)
+    },
+
+    async listByProject(projectPath) {
+      const rows = await db
+        .select()
+        .from(projectRuleBindings)
+        .where(eq(projectRuleBindings.projectPath, projectPath))
+        .orderBy(asc(projectRuleBindings.priority), asc(projectRuleBindings.createdAt))
+
+      return rows.map(mapBindingRecord)
+    },
+  }
+
+  const taskRuleSnapshotRepo: TaskRuleSnapshotRepo = {
+    async listByTask(taskId) {
+      const rows = await db
+        .select()
+        .from(taskRuleSnapshots)
+        .where(eq(taskRuleSnapshots.taskId, taskId))
+        .orderBy(asc(taskRuleSnapshots.createdAt))
+
+      return rows.map(mapTaskRuleSnapshot)
+    },
+  }
+
+  const taskRepo: TaskRepo = {
+    async createTask(input: CreateTaskInput) {
+      const [existing] = await db.select().from(tasks).where(eq(tasks.key, input.key)).limit(1)
+      if (existing) {
+        return mapTask(existing)
+      }
+
+      const now = Date.now()
+      const record: typeof tasks.$inferInsert = {
+        id: crypto.randomUUID(),
+        key: input.key,
+        status: 'queued',
+        mrUrl: input.mrUrl,
+        projectPath: input.projectPath,
+        mrIid: input.mrIid,
+        headSha: input.headSha,
+        resultJson: null,
+        senderStaffId: input.senderContext?.staffId,
+        senderDingtalkId: input.senderContext?.dingtalkId,
+        senderNick: input.senderContext?.nick,
+        conversationId: input.senderContext?.conversationId,
+        sessionWebhook: input.senderContext?.sessionWebhook,
+        sessionWebhookExpiredAt: input.senderContext?.sessionWebhookExpiredAt,
+        createdAt: now,
+        updatedAt: now,
+      }
+
+      await db.insert(tasks).values(record)
+
+      if (input.projectPath) {
+        const activeRules = await db
+          .select({
+            rule: rules,
+            binding: projectRuleBindings,
+          })
+          .from(projectRuleBindings)
+          .innerJoin(rules, eq(projectRuleBindings.ruleId, rules.id))
+          .where(and(
+            eq(projectRuleBindings.projectPath, input.projectPath),
+            eq(projectRuleBindings.enabled, true),
+            eq(rules.enabled, true),
+          ))
+          .orderBy(asc(projectRuleBindings.priority), asc(projectRuleBindings.createdAt))
+
+        if (activeRules.length > 0) {
+          await db.insert(taskRuleSnapshots).values(
+            activeRules.map(({ rule }) => ({
+              id: crypto.randomUUID(),
+              taskId: record.id,
+              ruleId: rule.id,
+              ruleVersion: rule.version,
+              contentJson: rule.contentJson,
+              createdAt: now,
+            })),
+          )
+        }
+      }
+
+      await auditRepo.recordEvent(record.id, 'task.created', {
+        key: record.key,
+        projectPath: record.projectPath,
+        mrIid: record.mrIid,
+        headSha: record.headSha,
+      })
+
+      return mapTask(record as typeof tasks.$inferSelect)
+    },
+
+    async findByKey(key) {
+      const [row] = await db.select().from(tasks).where(eq(tasks.key, key)).limit(1)
+      return row ? mapTask(row) : undefined
+    },
+
+    async updateStatus(id, status: TaskStatus, result) {
+      const now = Date.now()
+      await db
+        .update(tasks)
+        .set({
+          status,
+          resultJson: result ?? null,
+          updatedAt: now,
+        })
+        .where(eq(tasks.id, id))
+
+      await auditRepo.recordEvent(id, 'task.status_changed', { status })
+    },
+
+    async getTask(id) {
+      const [row] = await db.select().from(tasks).where(eq(tasks.id, id)).limit(1)
+      return row ? mapTask(row) : undefined
+    },
+
+    async listQueued(limit = 10) {
+      const rows = await db
+        .select()
+        .from(tasks)
+        .where(eq(tasks.status, 'queued'))
+        .orderBy(asc(tasks.createdAt))
+        .limit(limit)
+
+      return rows.map(mapTask)
+    },
+
+    async deleteByKey(key) {
+      const existing = await this.findByKey(key)
+      if (!existing) return
+
+      await db.delete(taskRuleSnapshots).where(eq(taskRuleSnapshots.taskId, existing.id))
+      await db.delete(tasks).where(eq(tasks.id, existing.id))
+    },
+  }
+
+  return {
+    taskRepo,
+    auditRepo,
+    ruleRepo,
+    projectRuleBindingRepo,
+    taskRuleSnapshotRepo,
+  }
+}

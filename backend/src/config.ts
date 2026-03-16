@@ -8,7 +8,6 @@ export interface AppConfig {
   port: number
   openrouterApiKey?: string
   databaseUrl: string
-  dbPath?: string
 }
 
 export function loadConfig(env: Record<string, string | undefined>): AppConfig {
@@ -29,6 +28,5 @@ export function loadConfig(env: Record<string, string | undefined>): AppConfig {
     port: env['PORT'] ? parseInt(env['PORT'], 10) : 3000,
     openrouterApiKey: env['OPENROUTER_API_KEY'],
     databaseUrl: env['DATABASE_URL']!,
-    dbPath: env['DB_PATH'],
   }
 }

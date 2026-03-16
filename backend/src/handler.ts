@@ -1,13 +1,12 @@
 import { parseCommand } from './dingtalk/parseCommand.js'
-import type { createTaskRepo } from './store/taskRepo.js'
+import type { SenderContext, TaskRepo } from './store/taskRepo.js'
 import type { GitLabClient } from './gitlab/client.js'
 
 export interface HandlerContext {
-  repo: ReturnType<typeof createTaskRepo>
+  repo: TaskRepo
   client: GitLabClient
   sendReply: (text: string) => Promise<void>
-  senderId?: string
-  conversationId?: string
+  senderContext?: SenderContext
 }
 
 export interface HandleResult {
@@ -49,7 +48,7 @@ export async function handleMessage(
   text: string,
   ctx: HandlerContext,
 ): Promise<HandleResult> {
-  const { repo, client, senderId, conversationId } = ctx
+  const { repo, client, senderContext } = ctx
 
   let cmd
   try {
@@ -81,7 +80,7 @@ export async function handleMessage(
 
     // Build idempotency key with headSha
     const key = extractKey(cmd.mrUrl, headSha)
-    const existing = repo.findByKey(key)
+    const existing = await repo.findByKey(key)
 
     // If already exists, return cached result based on status
     if (existing) {
@@ -105,8 +104,15 @@ export async function handleMessage(
 
       if (existing.status === 'failed') {
         // Failed task - delete and retry
-        repo.deleteByKey(key)
-        const task = repo.createTask(cmd.mrUrl, key, senderId, conversationId)
+        await repo.deleteByKey(key)
+        const task = await repo.createTask({
+          mrUrl: cmd.mrUrl,
+          key,
+          projectPath,
+          mrIid: iid,
+          headSha,
+          senderContext,
+        })
         return {
           replyText: `❌ 上次审查失败，正在重新提交...\ntask id: ${task.id}`,
           taskId: task.id,
@@ -115,7 +121,14 @@ export async function handleMessage(
     }
 
     // No existing task - create new one
-    const task = repo.createTask(cmd.mrUrl, key, senderId, conversationId)
+    const task = await repo.createTask({
+      mrUrl: cmd.mrUrl,
+      key,
+      projectPath,
+      mrIid: iid,
+      headSha,
+      senderContext,
+    })
     return {
       replyText: `✅ 已收到，正在 review...\ntask id: ${task.id}`,
       taskId: task.id,
@@ -123,7 +136,7 @@ export async function handleMessage(
   }
 
   if (cmd.action === 'status') {
-    const task = repo.getTask(cmd.taskId)
+    const task = await repo.getTask(cmd.taskId)
     if (!task) {
       return { replyText: `未找到任务 ${cmd.taskId}` }
     }

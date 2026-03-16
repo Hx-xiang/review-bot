@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import type { Task } from '../src/store/taskRepo.js'
+import type { SenderContext, Task, TaskRepo } from '../src/store/taskRepo.js'
 
 // Module-level mocks
 vi.mock('../src/dingtalk/parseCommand.js', () => ({
@@ -12,21 +12,22 @@ import { handleMessage } from '../src/handler.js'
 const mockParseCommand = vi.mocked(parseCommand)
 
 function makeRepo(overrides: Partial<{
-  findByKey: (key: string) => Task | undefined
-  createTask: (mrUrl: string, key: string) => Task
-  getTask: (id: string) => Task | undefined
-  updateStatus: () => void
-  deleteByKey: (key: string) => void
+  findByKey: (key: string) => Promise<Task | undefined>
+  createTask: (input: { mrUrl: string; key: string; projectPath?: string; mrIid?: number; headSha?: string; senderContext?: SenderContext }) => Promise<Task>
+  getTask: (id: string) => Promise<Task | undefined>
+  updateStatus: () => Promise<void>
+  listQueued: () => Promise<Task[]>
+  deleteByKey: (key: string) => Promise<void>
 }> = {}) {
   return {
-    findByKey: vi.fn().mockReturnValue(undefined),
+    findByKey: vi.fn().mockResolvedValue(undefined),
     createTask: vi.fn(),
     getTask: vi.fn(),
-    updateStatus: vi.fn(),
-    listQueued: vi.fn().mockReturnValue([]),
-    deleteByKey: vi.fn(),
+    updateStatus: vi.fn().mockResolvedValue(undefined),
+    listQueued: vi.fn().mockResolvedValue([]),
+    deleteByKey: vi.fn().mockResolvedValue(undefined),
     ...overrides,
-  } as any
+  } satisfies TaskRepo as TaskRepo
 }
 
 function makeClient(overrides: Partial<{
@@ -64,8 +65,8 @@ describe('handleMessage', () => {
       updatedAt: Date.now(),
     }
     const repo = makeRepo({
-      findByKey: vi.fn().mockReturnValue(undefined),
-      createTask: vi.fn().mockReturnValue(task),
+      findByKey: vi.fn().mockResolvedValue(undefined),
+      createTask: vi.fn().mockResolvedValue(task),
     })
 
     const result = await handleMessage('review https://gitlab.example.com/mygroup/myrepo/-/merge_requests/42', {
@@ -75,7 +76,14 @@ describe('handleMessage', () => {
     })
 
     expect(client.getMergeRequest).toHaveBeenCalledWith('mygroup/myrepo', 42)
-    expect(repo.createTask).toHaveBeenCalledWith(mrUrl, 'mygroup/myrepo:42:abc123', undefined, undefined)
+    expect(repo.createTask).toHaveBeenCalledWith({
+      mrUrl,
+      key: 'mygroup/myrepo:42:abc123',
+      projectPath: 'mygroup/myrepo',
+      mrIid: 42,
+      headSha: 'abc123',
+      senderContext: undefined,
+    })
     expect(result.replyText).toContain('✅ 已收到，正在 review')
     expect(result.replyText).toContain('task-123')
     expect(result.taskId).toBe('task-123')
@@ -98,7 +106,7 @@ describe('handleMessage', () => {
       updatedAt: Date.now(),
     }
     const repo = makeRepo({
-      findByKey: vi.fn().mockReturnValue(existingTask),
+      findByKey: vi.fn().mockResolvedValue(existingTask),
       createTask: vi.fn(),
     })
 
@@ -130,8 +138,8 @@ describe('handleMessage', () => {
       updatedAt: Date.now(),
     }
     const repo = makeRepo({
-      findByKey: vi.fn().mockReturnValue(undefined), // Old key not found
-      createTask: vi.fn().mockReturnValue(task),
+      findByKey: vi.fn().mockResolvedValue(undefined),
+      createTask: vi.fn().mockResolvedValue(task),
     })
 
     const result = await handleMessage('review https://gitlab.example.com/mygroup/myrepo/-/merge_requests/42', {
@@ -140,7 +148,14 @@ describe('handleMessage', () => {
       sendReply,
     })
 
-    expect(repo.createTask).toHaveBeenCalledWith(mrUrl, 'mygroup/myrepo:42:new456', undefined, undefined)
+    expect(repo.createTask).toHaveBeenCalledWith({
+      mrUrl,
+      key: 'mygroup/myrepo:42:new456',
+      projectPath: 'mygroup/myrepo',
+      mrIid: 42,
+      headSha: 'new456',
+      senderContext: undefined,
+    })
     expect(result.replyText).toContain('✅ 已收到，正在 review')
     expect(result.taskId).toBe('task-new')
   })
@@ -167,7 +182,7 @@ describe('handleMessage', () => {
       updatedAt: Date.now(),
     }
     const repo = makeRepo({
-      findByKey: vi.fn().mockReturnValue(existingTask),
+      findByKey: vi.fn().mockResolvedValue(existingTask),
     })
 
     const result = await handleMessage('review https://gitlab.example.com/mygroup/myrepo/-/merge_requests/42', {
@@ -210,9 +225,9 @@ describe('handleMessage', () => {
     }
 
     const repo = makeRepo({
-      findByKey: vi.fn().mockReturnValue(existingTask),
-      deleteByKey: vi.fn(),
-      createTask: vi.fn().mockReturnValue(newTask),
+      findByKey: vi.fn().mockResolvedValue(existingTask),
+      deleteByKey: vi.fn().mockResolvedValue(undefined),
+      createTask: vi.fn().mockResolvedValue(newTask),
     })
 
     const result = await handleMessage('review https://gitlab.example.com/mygroup/myrepo/-/merge_requests/42', {
@@ -222,7 +237,14 @@ describe('handleMessage', () => {
     })
 
     expect(repo.deleteByKey).toHaveBeenCalledWith('mygroup/myrepo:42:abc123')
-    expect(repo.createTask).toHaveBeenCalledWith(mrUrl, 'mygroup/myrepo:42:abc123', undefined, undefined)
+    expect(repo.createTask).toHaveBeenCalledWith({
+      mrUrl,
+      key: 'mygroup/myrepo:42:abc123',
+      projectPath: 'mygroup/myrepo',
+      mrIid: 42,
+      headSha: 'abc123',
+      senderContext: undefined,
+    })
     expect(result.replyText).toContain('❌ 上次审查失败，正在重新提交')
     expect(result.taskId).toBe('task-retry')
   })
@@ -240,7 +262,7 @@ describe('handleMessage', () => {
       updatedAt: 2000,
     }
     const repo = makeRepo({
-      getTask: vi.fn().mockReturnValue(task),
+      getTask: vi.fn().mockResolvedValue(task),
     })
 
     const result = await handleMessage('status task-abc', {
