@@ -55,6 +55,17 @@ describe('TaskRepo', () => {
     expect(failed!.result).toEqual({ error: 'timeout' })
   })
 
+  it('listQueued returns queued tasks ordered by createdAt', async () => {
+    const first = repo.createTask('https://gitlab.example.com/mr/5', 'key-005')
+    await new Promise((resolve) => setTimeout(resolve, 2))
+    const second = repo.createTask('https://gitlab.example.com/mr/6', 'key-006')
+
+    repo.updateStatus(second.id, 'running')
+
+    const queued = repo.listQueued()
+    expect(queued.map((task) => task.id)).toEqual([first.id])
+  })
+
   it('getTask returns undefined for unknown id', () => {
     const task = repo.getTask('non-existent-id')
     expect(task).toBeUndefined()
