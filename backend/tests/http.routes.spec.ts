@@ -1,9 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import Fastify, { type FastifyInstance } from 'fastify'
-import Database from 'better-sqlite3'
-import { createDb } from '../src/store/db.js'
-import { createTaskRepo } from '../src/store/taskRepo.js'
-import { handleMessage } from '../src/handler.js'
+import type { FastifyInstance } from 'fastify'
+import { createServer } from '../src/server.js'
+import { createMemoryRepositories } from '../src/store/memory.js'
+import type { AppServices } from '../src/bootstrap.js'
 
 vi.mock('../src/dingtalk/parseCommand.js', () => ({
   parseCommand: vi.fn(),
@@ -21,32 +20,29 @@ function makeClient() {
   }
 }
 
-async function buildApp(): Promise<{ app: FastifyInstance; repo: ReturnType<typeof createTaskRepo> }> {
-  const db = createDb(':memory:')
-  const repo = createTaskRepo(db)
+async function buildApp(): Promise<{ app: FastifyInstance; services: AppServices }> {
+  const repositories = createMemoryRepositories()
   const client = makeClient()
-  const app = Fastify()
+  const services: AppServices = {
+    config: {
+      gitlabBaseUrl: 'https://gitlab.example.com',
+      gitlabToken: 'token',
+      dingtalkAppKey: 'app-key',
+      dingtalkAppSecret: 'app-secret',
+      dingtalkWebhookToken: '',
+      gitlabCommentMode: 'off',
+      port: 3000,
+      openrouterApiKey: 'test-key',
+      databaseUrl: 'mysql://user:pass@127.0.0.1:3306/review_bot',
+    },
+    repositories,
+    client: client as never,
+    notify: vi.fn().mockResolvedValue(undefined),
+    close: vi.fn().mockResolvedValue(undefined),
+  }
 
-  app.post('/message', async (req) => {
-    const { text, senderId, conversationId } = req.body as { text: string; senderId?: string; conversationId?: string }
-    const result = await handleMessage(text, {
-      repo,
-      client: client as never,
-      senderId,
-      conversationId,
-      sendReply: vi.fn().mockResolvedValue(undefined),
-    })
-    return { replyText: result.replyText, taskId: result.taskId }
-  })
-
-  app.get('/tasks/:id', async (req, reply) => {
-    const { id } = req.params as { id: string }
-    const task = repo.getTask(id)
-    if (!task) return reply.status(404).send({ error: 'task not found' })
-    return task
-  })
-
-  return { app, repo }
+  const app = await createServer(services)
+  return { app, services }
 }
 
 describe('http routes characterization', () => {
@@ -71,6 +67,41 @@ describe('http routes characterization', () => {
     expect(res.json()).toEqual(expect.objectContaining({
       replyText: expect.stringContaining('✅ 已收到，正在 review'),
       taskId: expect.any(String),
+    }))
+  })
+
+  it('POST /message persists extracted sender context on the created task', async () => {
+    mockParseCommand.mockReturnValue({
+      action: 'review',
+      mrUrl: 'https://gitlab.example.com/group/repo/-/merge_requests/9',
+    })
+
+    const { app } = await buildApp()
+    const createRes = await app.inject({
+      method: 'POST',
+      url: '/message',
+      payload: {
+        text: 'review https://gitlab.example.com/group/repo/-/merge_requests/9',
+        senderId: 'staff-001',
+        senderNick: 'Alice',
+        conversationId: 'conversation-xyz',
+      },
+    })
+
+    const { taskId } = createRes.json() as { taskId: string }
+    const taskRes = await app.inject({
+      method: 'GET',
+      url: `/tasks/${taskId}`,
+    })
+
+    expect(taskRes.statusCode).toBe(200)
+    expect(taskRes.json()).toEqual(expect.objectContaining({
+      id: taskId,
+      senderContext: expect.objectContaining({
+        staffId: 'staff-001',
+        nick: 'Alice',
+        conversationId: 'conversation-xyz',
+      }),
     }))
   })
 
