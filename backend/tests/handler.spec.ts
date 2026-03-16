@@ -23,9 +23,10 @@ function makeRepo(overrides: Partial<{
     createTask: vi.fn(),
     getTask: vi.fn(),
     updateStatus: vi.fn(),
+    listQueued: vi.fn().mockReturnValue([]),
     deleteByKey: vi.fn(),
     ...overrides,
-  }
+  } as any
 }
 
 function makeClient(overrides: Partial<{
@@ -36,7 +37,7 @@ function makeClient(overrides: Partial<{
     getMergeRequestChanges: vi.fn(),
     postMergeRequestNote: vi.fn(),
     ...overrides,
-  }
+  } as any
 }
 
 const sendReply = vi.fn().mockResolvedValue(undefined)

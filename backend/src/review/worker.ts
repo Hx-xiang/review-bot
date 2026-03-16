@@ -115,12 +115,18 @@ export async function runReview(
     summary: aiResult.summary ?? '',
     blocking_findings: [
       ...checkFindings,
-      ...(aiResult.blocking_findings ?? []).map(f => ({
-        file: f.file,
-        line: f.line,
-        message: f.message,
-        severity: (f.severity === 'error' || f.severity === 'warning') ? f.severity : 'warning' as const,
-      })),
+      ...(aiResult.blocking_findings ?? []).map((f) => {
+        const severity: 'error' | 'warning' = f.severity === 'error' || f.severity === 'warning'
+          ? f.severity
+          : 'warning'
+
+        return {
+          file: f.file,
+          line: f.line,
+          message: f.message,
+          severity,
+        }
+      }),
     ],
     suggestions: aiResult.suggestions ?? [],
     checks: {
