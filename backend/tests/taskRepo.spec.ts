@@ -99,6 +99,64 @@ describe('TaskRepo', () => {
     }))
   })
 
+  it('lists tasks with filters for management queries', async () => {
+    const first = await repo.createTask({
+      mrUrl: 'https://gitlab.example.com/group/repo/-/merge_requests/8',
+      key: 'group/repo:8:sha-1',
+      projectPath: 'group/repo',
+    })
+    await new Promise((resolve) => setTimeout(resolve, 2))
+    const second = await repo.createTask({
+      mrUrl: 'https://gitlab.example.com/group/repo/-/merge_requests/9',
+      key: 'group/repo:9:sha-2',
+      projectPath: 'group/repo',
+    })
+    await new Promise((resolve) => setTimeout(resolve, 2))
+    const third = await repo.createTask({
+      mrUrl: 'https://gitlab.example.com/other/repo/-/merge_requests/1',
+      key: 'other/repo:1:sha-3',
+      projectPath: 'other/repo',
+    })
+
+    await repo.updateStatus(first.id, 'running')
+    await repo.updateStatus(second.id, 'success', { summary: 'done' })
+
+    const byProject = await repo.listTasks({ projectPath: 'group/repo' })
+    const running = await repo.listTasks({ status: 'running' })
+    const limited = await repo.listTasks({ limit: 2 })
+
+    expect(byProject.map((task) => task.id)).toEqual([second.id, first.id])
+    expect(running.map((task) => task.id)).toEqual([first.id])
+    expect(limited).toHaveLength(2)
+    expect(limited.map((task) => task.id)).toEqual([third.id, second.id])
+  })
+
+  it('upserts project rule bindings for the same project and rule', async () => {
+    const rule = await stores.ruleRepo.upsertRule({
+      name: 'Security baseline',
+      code: 'security-baseline',
+      content: { reviewers: ['security'] },
+    })
+
+    const created = await stores.projectRuleBindingRepo.upsertBinding({
+      projectPath: 'group/repo',
+      ruleId: rule.id,
+      enabled: true,
+      priority: 10,
+    })
+    const updated = await stores.projectRuleBindingRepo.upsertBinding({
+      projectPath: 'group/repo',
+      ruleId: rule.id,
+      enabled: false,
+      priority: 50,
+    })
+
+    expect(updated.id).toBe(created.id)
+    expect(updated.enabled).toBe(false)
+    expect(updated.priority).toBe(50)
+    await expect(stores.projectRuleBindingRepo.listByProject('group/repo')).resolves.toEqual([updated])
+  })
+
   it('getTask returns undefined for unknown id', async () => {
     const task = await repo.getTask('non-existent-id')
     expect(task).toBeUndefined()

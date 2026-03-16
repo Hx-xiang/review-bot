@@ -16,6 +16,7 @@ function makeRepo(overrides: Partial<{
   createTask: (input: { mrUrl: string; key: string; projectPath?: string; mrIid?: number; headSha?: string; senderContext?: SenderContext }) => Promise<Task>
   getTask: (id: string) => Promise<Task | undefined>
   updateStatus: () => Promise<void>
+  listTasks: () => Promise<Task[]>
   listQueued: () => Promise<Task[]>
   deleteByKey: (key: string) => Promise<void>
 }> = {}) {
@@ -24,6 +25,7 @@ function makeRepo(overrides: Partial<{
     createTask: vi.fn(),
     getTask: vi.fn(),
     updateStatus: vi.fn().mockResolvedValue(undefined),
+    listTasks: vi.fn().mockResolvedValue([]),
     listQueued: vi.fn().mockResolvedValue([]),
     deleteByKey: vi.fn().mockResolvedValue(undefined),
     ...overrides,

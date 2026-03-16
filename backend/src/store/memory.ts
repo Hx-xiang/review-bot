@@ -95,6 +95,15 @@ export function createMemoryRepositories(): ReviewRepositories {
       const record = rulesById.get(id)
       return record ? { ...record, content: JSON.parse(JSON.stringify(record.content)) as Record<string, unknown> } : undefined
     },
+
+    async listRules() {
+      return [...rulesById.values()]
+        .sort((left, right) => left.createdAt - right.createdAt)
+        .map((record) => ({
+          ...record,
+          content: JSON.parse(JSON.stringify(record.content)) as Record<string, unknown>,
+        }))
+    },
   }
 
   const projectRuleBindingRepo: ProjectRuleBindingRepo = {
@@ -113,11 +122,32 @@ export function createMemoryRepositories(): ReviewRepositories {
       return { ...record }
     },
 
+    async getBinding(projectPath, ruleId) {
+      const record = [...bindingsById.values()].find((binding) => binding.projectPath === projectPath && binding.ruleId === ruleId)
+      return record ? { ...record } : undefined
+    },
+
     async listByProject(projectPath) {
       return [...bindingsById.values()]
         .filter((binding) => binding.projectPath === projectPath)
         .sort((left, right) => left.priority - right.priority || left.createdAt - right.createdAt)
         .map((binding) => ({ ...binding }))
+    },
+
+    async upsertBinding(input) {
+      const existing = await this.getBinding(input.projectPath, input.ruleId)
+      if (!existing) {
+        return this.createBinding(input)
+      }
+
+      const record: ProjectRuleBindingRecord = {
+        ...existing,
+        enabled: input.enabled ?? existing.enabled,
+        priority: input.priority ?? existing.priority,
+        updatedAt: Date.now(),
+      }
+      bindingsById.set(record.id, record)
+      return { ...record }
     },
   }
 
@@ -201,6 +231,16 @@ export function createMemoryRepositories(): ReviewRepositories {
     async getTask(id) {
       const task = tasksById.get(id)
       return task ? cloneTask(task) : undefined
+    },
+
+    async listTasks(query = {}) {
+      const { status, projectPath, limit = 20 } = query
+      return [...tasksById.values()]
+        .filter((task) => (status ? task.status === status : true))
+        .filter((task) => (projectPath ? task.projectPath === projectPath : true))
+        .sort((left, right) => right.createdAt - left.createdAt)
+        .slice(0, limit)
+        .map(cloneTask)
     },
 
     async listQueued(limit = 10) {

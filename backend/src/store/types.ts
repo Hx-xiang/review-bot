@@ -94,6 +94,11 @@ export interface TaskRepo {
   findByKey(key: string): Promise<Task | undefined>
   updateStatus(id: string, status: TaskStatus, result?: object): Promise<void>
   getTask(id: string): Promise<Task | undefined>
+  listTasks(query?: {
+    status?: TaskStatus
+    projectPath?: string
+    limit?: number
+  }): Promise<Task[]>
   listQueued(limit?: number): Promise<Task[]>
   deleteByKey(key: string): Promise<void>
 }
@@ -106,11 +111,14 @@ export interface AuditRepo {
 export interface RuleRepo {
   upsertRule(input: CreateRuleInput): Promise<RuleRecord>
   getRule(id: string): Promise<RuleRecord | undefined>
+  listRules(): Promise<RuleRecord[]>
 }
 
 export interface ProjectRuleBindingRepo {
   createBinding(input: CreateProjectRuleBindingInput): Promise<ProjectRuleBindingRecord>
+  getBinding(projectPath: string, ruleId: string): Promise<ProjectRuleBindingRecord | undefined>
   listByProject(projectPath: string): Promise<ProjectRuleBindingRecord[]>
+  upsertBinding(input: CreateProjectRuleBindingInput): Promise<ProjectRuleBindingRecord>
 }
 
 export interface TaskRuleSnapshotRepo {

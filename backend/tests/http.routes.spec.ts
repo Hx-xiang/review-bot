@@ -142,4 +142,181 @@ describe('http routes characterization', () => {
       mrUrl: 'https://gitlab.example.com/group/repo/-/merge_requests/2',
     }))
   })
+
+  it('GET /tasks lists tasks for management queries', async () => {
+    mockParseCommand.mockReturnValue({
+      action: 'review',
+      mrUrl: 'https://gitlab.example.com/group/repo/-/merge_requests/10',
+    })
+
+    const { app, services } = await buildApp()
+    const created = await app.inject({
+      method: 'POST',
+      url: '/message',
+      payload: { text: 'review https://gitlab.example.com/group/repo/-/merge_requests/10' },
+    })
+    const { taskId } = created.json() as { taskId: string }
+    await services.repositories.taskRepo.updateStatus(taskId, 'running')
+
+    const res = await app.inject({
+      method: 'GET',
+      url: '/tasks?status=running&projectPath=group%2Frepo&limit=5',
+    })
+
+    expect(res.statusCode).toBe(200)
+    expect(res.json()).toEqual({
+      items: [
+        expect.objectContaining({
+          id: taskId,
+          status: 'running',
+          projectPath: 'group/repo',
+        }),
+      ],
+    })
+  })
+
+  it('GET /tasks/:id/detail returns task detail with rule snapshots', async () => {
+    const { app, services } = await buildApp()
+    const rule = await services.repositories.ruleRepo.upsertRule({
+      name: 'Default review policy',
+      code: 'default-review-policy',
+      content: { reviewers: ['backend'] },
+    })
+    await services.repositories.projectRuleBindingRepo.upsertBinding({
+      projectPath: 'group/repo',
+      ruleId: rule.id,
+      priority: 10,
+    })
+    const task = await services.repositories.taskRepo.createTask({
+      mrUrl: 'https://gitlab.example.com/group/repo/-/merge_requests/11',
+      key: 'group/repo:11:abc123',
+      projectPath: 'group/repo',
+      mrIid: 11,
+      headSha: 'abc123',
+    })
+
+    const res = await app.inject({
+      method: 'GET',
+      url: `/tasks/${task.id}/detail`,
+    })
+
+    expect(res.statusCode).toBe(200)
+    expect(res.json()).toEqual({
+      task: expect.objectContaining({ id: task.id }),
+      ruleSnapshots: [
+        expect.objectContaining({
+          ruleId: rule.id,
+          ruleVersion: 1,
+        }),
+      ],
+    })
+  })
+
+  it('GET /tasks/:taskId/audit returns task timeline', async () => {
+    const { app, services } = await buildApp()
+    const task = await services.repositories.taskRepo.createTask({
+      mrUrl: 'https://gitlab.example.com/group/repo/-/merge_requests/12',
+      key: 'group/repo:12:sha-1',
+      projectPath: 'group/repo',
+    })
+    await services.repositories.taskRepo.updateStatus(task.id, 'success', { summary: 'ok' })
+
+    const res = await app.inject({
+      method: 'GET',
+      url: `/tasks/${task.id}/audit`,
+    })
+
+    expect(res.statusCode).toBe(200)
+    expect(res.json()).toEqual({
+      items: [
+        expect.objectContaining({ eventType: 'task.created' }),
+        expect.objectContaining({ eventType: 'task.status_changed' }),
+      ],
+    })
+  })
+
+  it('GET /rules returns rules with project bindings', async () => {
+    const { app, services } = await buildApp()
+    const rule = await services.repositories.ruleRepo.upsertRule({
+      name: 'Security baseline',
+      code: 'security-baseline',
+      content: { tags: ['security'] },
+    })
+    await services.repositories.projectRuleBindingRepo.upsertBinding({
+      projectPath: 'group/repo',
+      ruleId: rule.id,
+      enabled: true,
+      priority: 20,
+    })
+
+    const res = await app.inject({
+      method: 'GET',
+      url: '/rules?projectPath=group%2Frepo',
+    })
+
+    expect(res.statusCode).toBe(200)
+    expect(res.json()).toEqual({
+      items: [
+        {
+          rule: expect.objectContaining({ id: rule.id, code: 'security-baseline' }),
+          binding: expect.objectContaining({ ruleId: rule.id, projectPath: 'group/repo' }),
+        },
+      ],
+    })
+  })
+
+  it('PUT /rules/:id and project binding route upsert management configuration', async () => {
+    const { app } = await buildApp()
+    const ruleRes = await app.inject({
+      method: 'PUT',
+      url: '/rules/rule-001',
+      payload: {
+        name: 'Frontend defaults',
+        code: 'frontend-defaults',
+        description: 'Base frontend checks',
+        enabled: true,
+        version: 2,
+        content: { reviewers: ['frontend'] },
+      },
+    })
+
+    expect(ruleRes.statusCode).toBe(200)
+    expect(ruleRes.json()).toEqual(expect.objectContaining({
+      id: 'rule-001',
+      code: 'frontend-defaults',
+      version: 2,
+    }))
+
+    const bindingRes = await app.inject({
+      method: 'PUT',
+      url: '/projects/group%2Frepo/rules/rule-001/binding',
+      payload: {
+        enabled: false,
+        priority: 90,
+      },
+    })
+
+    expect(bindingRes.statusCode).toBe(200)
+    expect(bindingRes.json()).toEqual(expect.objectContaining({
+      projectPath: 'group/repo',
+      ruleId: 'rule-001',
+      enabled: false,
+      priority: 90,
+    }))
+
+    const bindingsRes = await app.inject({
+      method: 'GET',
+      url: '/projects/group%2Frepo/rule-bindings',
+    })
+
+    expect(bindingsRes.statusCode).toBe(200)
+    expect(bindingsRes.json()).toEqual({
+      items: [
+        expect.objectContaining({
+          projectPath: 'group/repo',
+          ruleId: 'rule-001',
+        }),
+      ],
+    })
+  })
 })

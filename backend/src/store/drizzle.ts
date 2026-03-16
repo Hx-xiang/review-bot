@@ -1,4 +1,4 @@
-import { and, asc, eq } from 'drizzle-orm'
+import { and, asc, desc, eq } from 'drizzle-orm'
 import type { MySql2Database } from 'drizzle-orm/mysql2'
 import {
   auditEvents,
@@ -169,6 +169,15 @@ export function createDrizzleRepositories(db: ReviewDb): ReviewRepositories {
       const [row] = await db.select().from(rules).where(eq(rules.id, id)).limit(1)
       return row ? mapRuleRecord(row) : undefined
     },
+
+    async listRules() {
+      const rows = await db
+        .select()
+        .from(rules)
+        .orderBy(asc(rules.createdAt))
+
+      return rows.map(mapRuleRecord)
+    },
   }
 
   const projectRuleBindingRepo: ProjectRuleBindingRepo = {
@@ -188,6 +197,19 @@ export function createDrizzleRepositories(db: ReviewDb): ReviewRepositories {
       return mapBindingRecord(record as typeof projectRuleBindings.$inferSelect)
     },
 
+    async getBinding(projectPath, ruleId) {
+      const [row] = await db
+        .select()
+        .from(projectRuleBindings)
+        .where(and(
+          eq(projectRuleBindings.projectPath, projectPath),
+          eq(projectRuleBindings.ruleId, ruleId),
+        ))
+        .limit(1)
+
+      return row ? mapBindingRecord(row) : undefined
+    },
+
     async listByProject(projectPath) {
       const rows = await db
         .select()
@@ -196,6 +218,27 @@ export function createDrizzleRepositories(db: ReviewDb): ReviewRepositories {
         .orderBy(asc(projectRuleBindings.priority), asc(projectRuleBindings.createdAt))
 
       return rows.map(mapBindingRecord)
+    },
+
+    async upsertBinding(input) {
+      const now = Date.now()
+      const existing = await this.getBinding(input.projectPath, input.ruleId)
+
+      if (!existing) {
+        return this.createBinding(input)
+      }
+
+      await db
+        .update(projectRuleBindings)
+        .set({
+          enabled: input.enabled ?? existing.enabled,
+          priority: input.priority ?? existing.priority,
+          updatedAt: now,
+        })
+        .where(eq(projectRuleBindings.id, existing.id))
+
+      const [row] = await db.select().from(projectRuleBindings).where(eq(projectRuleBindings.id, existing.id)).limit(1)
+      return mapBindingRecord(row!)
     },
   }
 
@@ -301,6 +344,23 @@ export function createDrizzleRepositories(db: ReviewDb): ReviewRepositories {
     async getTask(id) {
       const [row] = await db.select().from(tasks).where(eq(tasks.id, id)).limit(1)
       return row ? mapTask(row) : undefined
+    },
+
+    async listTasks(query = {}) {
+      const { status, projectPath, limit = 20 } = query
+      const filters = [
+        status ? eq(tasks.status, status) : undefined,
+        projectPath ? eq(tasks.projectPath, projectPath) : undefined,
+      ].filter((filter): filter is NonNullable<typeof filter> => Boolean(filter))
+
+      const baseQuery = db.select().from(tasks)
+      const rows = await (filters.length > 0
+        ? baseQuery.where(and(...filters))
+        : baseQuery)
+        .orderBy(desc(tasks.createdAt))
+        .limit(limit)
+
+      return rows.map(mapTask)
     },
 
     async listQueued(limit = 10) {
