@@ -7,11 +7,12 @@ export interface AppConfig {
   gitlabCommentMode: 'off' | 'on'
   port: number
   openrouterApiKey?: string
-  dbPath: string
+  databaseUrl: string
+  dbPath?: string
 }
 
 export function loadConfig(env: Record<string, string | undefined>): AppConfig {
-  const required = ['GITLAB_BASE_URL', 'GITLAB_TOKEN', 'DINGTALK_APP_KEY', 'DINGTALK_APP_SECRET'] as const
+  const required = ['GITLAB_BASE_URL', 'GITLAB_TOKEN', 'DINGTALK_APP_KEY', 'DINGTALK_APP_SECRET', 'DATABASE_URL'] as const
   for (const key of required) {
     if (!env[key]) {
       throw new Error(`Missing required environment variable: ${key}`)
@@ -27,6 +28,7 @@ export function loadConfig(env: Record<string, string | undefined>): AppConfig {
     gitlabCommentMode: (env['GITLAB_COMMENT_MODE'] === 'on' ? 'on' : 'off'),
     port: env['PORT'] ? parseInt(env['PORT'], 10) : 3000,
     openrouterApiKey: env['OPENROUTER_API_KEY'],
-    dbPath: env['DB_PATH'] ?? './data/tasks.db',
+    databaseUrl: env['DATABASE_URL']!,
+    dbPath: env['DB_PATH'],
   }
 }

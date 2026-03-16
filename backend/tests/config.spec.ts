@@ -6,6 +6,7 @@ const BASE_ENV = {
   GITLAB_TOKEN: 'glpat-test-token',
   DINGTALK_APP_KEY: 'app-key-123',
   DINGTALK_APP_SECRET: 'app-secret-456',
+  DATABASE_URL: 'mysql://user:pass@127.0.0.1:3306/review_bot',
 }
 
 describe('loadConfig', () => {
@@ -19,12 +20,18 @@ describe('loadConfig', () => {
     expect(() => loadConfig(env)).toThrow('GITLAB_TOKEN')
   })
 
+  it('缺少 DATABASE_URL 时抛错', () => {
+    const env = { ...BASE_ENV, DATABASE_URL: '' }
+    expect(() => loadConfig(env)).toThrow('DATABASE_URL')
+  })
+
   it('所有必填变量存在时返回正确配置', () => {
     const config = loadConfig(BASE_ENV)
     expect(config.gitlabBaseUrl).toBe('https://gitlab.example.com')
     expect(config.gitlabToken).toBe('glpat-test-token')
     expect(config.dingtalkAppKey).toBe('app-key-123')
     expect(config.dingtalkAppSecret).toBe('app-secret-456')
+    expect(config.databaseUrl).toBe('mysql://user:pass@127.0.0.1:3306/review_bot')
     expect(config.gitlabCommentMode).toBe('off')
     expect(config.port).toBe(3000)
   })

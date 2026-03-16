@@ -14,16 +14,21 @@
     "pm2:stop": "pm2 stop review-bot",
     "pm2:restart": "pm2 restart review-bot",
     "pm2:logs": "pm2 logs review-bot",
-    "pm2:status": "pm2 status"
+    "pm2:status": "pm2 status",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "drizzle-kit migrate"
   },
   "dependencies": {
     "better-sqlite3": "^9.4.3",
     "dotenv": "^16.4.5",
-    "fastify": "^4.26.2"
+    "drizzle-orm": "^0.43.1",
+    "fastify": "^4.26.2",
+    "mysql2": "^3.14.5"
   },
   "devDependencies": {
     "@types/better-sqlite3": "^7.6.8",
     "@types/node": "^20.11.30",
+    "drizzle-kit": "^0.31.4",
     "tsx": "^4.7.1",
     "typescript": "^5.4.3",
     "vitest": "^1.4.0"

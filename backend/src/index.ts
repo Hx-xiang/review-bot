@@ -11,9 +11,10 @@ import * as fs from 'fs'
 import * as path from 'path'
 
 const config = loadConfig(process.env)
-const dbDir = path.dirname(config.dbPath)
+const sqliteFallbackPath = config.dbPath ?? './data/tasks.db'
+const dbDir = path.dirname(sqliteFallbackPath)
 fs.mkdirSync(dbDir, { recursive: true })
-const db = createDb(config.dbPath)
+const db = createDb(sqliteFallbackPath)
 const repo = createTaskRepo(db)
 const client = new GitLabClient(config.gitlabBaseUrl, config.gitlabToken)
 
