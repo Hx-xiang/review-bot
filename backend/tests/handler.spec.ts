@@ -1,7 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import type { SenderContext, Task, TaskRepo } from '../src/store/taskRepo.js'
 
-// Module-level mocks
 vi.mock('../src/dingtalk/parseCommand.js', () => ({
   parseCommand: vi.fn(),
 }))
@@ -50,7 +49,7 @@ beforeEach(() => {
 })
 
 describe('handleMessage', () => {
-  it('review command → creates task with headSha in key → returns ✅ reply', async () => {
+  it('review command → creates task with headSha in key → returns ack reply', async () => {
     const mrUrl = 'https://gitlab.example.com/mygroup/myrepo/-/merge_requests/42'
     mockParseCommand.mockReturnValue({ action: 'review', mrUrl })
 
@@ -86,12 +85,12 @@ describe('handleMessage', () => {
       headSha: 'abc123',
       senderContext: undefined,
     })
-    expect(result.replyText).toContain('✅ 已收到，正在 review')
-    expect(result.replyText).toContain('task-123')
+    expect(result.replyText).toContain('我已收到该 MR，正在 review')
+    expect(result.replyText).toContain(mrUrl)
     expect(result.taskId).toBe('task-123')
   })
 
-  it('duplicate review command (same headSha) → findByKey returns queued task → returns ⏳ reply', async () => {
+  it('duplicate review command (same headSha) → returns same ack without creating a new task', async () => {
     const mrUrl = 'https://gitlab.example.com/mygroup/myrepo/-/merge_requests/42'
     mockParseCommand.mockReturnValue({ action: 'review', mrUrl })
 
@@ -119,8 +118,8 @@ describe('handleMessage', () => {
     })
 
     expect(repo.createTask).not.toHaveBeenCalled()
-    expect(result.replyText).toContain('⏳ 正在审查中')
-    expect(result.replyText).toContain('task-existing')
+    expect(result.replyText).toContain('我已收到该 MR，正在 review')
+    expect(result.replyText).toContain(mrUrl)
   })
 
   it('review command with new headSha → different key → creates new task', async () => {
@@ -158,11 +157,11 @@ describe('handleMessage', () => {
       headSha: 'new456',
       senderContext: undefined,
     })
-    expect(result.replyText).toContain('✅ 已收到，正在 review')
+    expect(result.replyText).toContain('我已收到该 MR，正在 review')
     expect(result.taskId).toBe('task-new')
   })
 
-  it('review command → existing success task → returns cached result', async () => {
+  it('review command → existing success task → recreates task and returns ack', async () => {
     const mrUrl = 'https://gitlab.example.com/mygroup/myrepo/-/merge_requests/42'
     mockParseCommand.mockReturnValue({ action: 'review', mrUrl })
 
@@ -183,8 +182,18 @@ describe('handleMessage', () => {
       createdAt: Date.now(),
       updatedAt: Date.now(),
     }
+    const newTask: Task = {
+      id: 'task-after-success',
+      key: 'mygroup/myrepo:42:abc123',
+      status: 'queued',
+      mrUrl,
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+    }
     const repo = makeRepo({
       findByKey: vi.fn().mockResolvedValue(existingTask),
+      deleteByKey: vi.fn().mockResolvedValue(undefined),
+      createTask: vi.fn().mockResolvedValue(newTask),
     })
 
     const result = await handleMessage('review https://gitlab.example.com/mygroup/myrepo/-/merge_requests/42', {
@@ -193,11 +202,11 @@ describe('handleMessage', () => {
       sendReply,
     })
 
-    expect(repo.createTask).not.toHaveBeenCalled()
-    expect(result.replyText).toContain('✅ 审查已完成（缓存结果）')
-    expect(result.replyText).toContain('Code looks good')
-    expect(result.replyText).toContain('🔴 Blocking: 2')
-    expect(result.replyText).toContain('✅ Checks: 2')
+    expect(repo.deleteByKey).toHaveBeenCalledWith('mygroup/myrepo:42:abc123')
+    expect(repo.createTask).toHaveBeenCalled()
+    expect(result.replyText).toContain('我已收到该 MR，正在 review')
+    expect(result.replyText).toContain(mrUrl)
+    expect(result.taskId).toBe('task-after-success')
   })
 
   it('review command → existing failed task → deletes and retries', async () => {
@@ -247,38 +256,12 @@ describe('handleMessage', () => {
       headSha: 'abc123',
       senderContext: undefined,
     })
-    expect(result.replyText).toContain('❌ 上次审查失败，正在重新提交')
+    expect(result.replyText).toContain('我已收到该 MR，正在 review')
+    expect(result.replyText).toContain(mrUrl)
     expect(result.taskId).toBe('task-retry')
   })
 
-  it('status command → getTask → returns task status text', async () => {
-    mockParseCommand.mockReturnValue({ action: 'status', taskId: 'task-abc' })
-
-    const client = makeClient()
-    const task: Task = {
-      id: 'task-abc',
-      key: 'mygroup/myrepo:7:sha789',
-      status: 'success',
-      mrUrl: 'https://gitlab.example.com/mygroup/myrepo/-/merge_requests/7',
-      createdAt: 1000,
-      updatedAt: 2000,
-    }
-    const repo = makeRepo({
-      getTask: vi.fn().mockResolvedValue(task),
-    })
-
-    const result = await handleMessage('status task-abc', {
-      repo,
-      client,
-      sendReply,
-    })
-
-    expect(repo.getTask).toHaveBeenCalledWith('task-abc')
-    expect(result.replyText).toContain('task-abc')
-    expect(result.replyText).toContain('success')
-  })
-
-  it('unknown command → returns help text', async () => {
+  it('unknown command → returns url guidance text', async () => {
     mockParseCommand.mockImplementation(() => {
       throw new Error('unsupported command: "foo"')
     })
@@ -287,6 +270,6 @@ describe('handleMessage', () => {
     const repo = makeRepo()
     const result = await handleMessage('foo bar', { repo, client, sendReply })
 
-    expect(result.replyText).toContain('支持的命令')
+    expect(result.replyText).toContain('我没有识别到可 review 的 GitLab MR 链接')
   })
 })

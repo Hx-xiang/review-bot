@@ -2,7 +2,7 @@ import { createAppServices } from './bootstrap.js'
 import { startServer } from './server.js'
 import { startWorkerRunner } from './worker-runner.js'
 
-const services = createAppServices(process.env)
+const services = await createAppServices(process.env)
 
 startWorkerRunner({
   repo: services.repositories.taskRepo,

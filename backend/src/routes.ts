@@ -31,6 +31,15 @@ export async function registerRoutes(app: FastifyInstance, services: AppServices
       },
     })
 
+    if (senderContext?.conversationId) {
+      setImmediate(() => {
+        void notify(result.replyText, senderContext).catch((error) => {
+          req.log.error({ err: error }, 'failed to send direct reply notification')
+        })
+      })
+      return { replyText: '', taskId: result.taskId }
+    }
+
     return { replyText: result.replyText, taskId: result.taskId }
   })
 

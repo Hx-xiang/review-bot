@@ -65,7 +65,7 @@ describe('http routes characterization', () => {
 
     expect(res.statusCode).toBe(200)
     expect(res.json()).toEqual(expect.objectContaining({
-      replyText: expect.stringContaining('✅ 已收到，正在 review'),
+      replyText: expect.stringContaining('我已收到该 MR，正在 review'),
       taskId: expect.any(String),
     }))
   })

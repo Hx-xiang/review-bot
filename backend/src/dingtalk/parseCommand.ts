@@ -1,6 +1,9 @@
 export type ParsedCommand =
   | { action: 'review'; mrUrl: string }
-  | { action: 'status'; taskId: string }
+
+const SUPPORTED_HOST = 'git-web.shulex-tech.com'
+const URL_RE = /https?:\/\/[^\s，。！？、,]+/g
+const MR_PATH_RE = /^(\/([^/]+\/[^/]+)\/-\/merge_requests\/(\d+))(?:\/.*)?$/
 
 export function parseCommand(text: string): ParsedCommand {
   const trimmed = text.trim()
@@ -8,27 +11,26 @@ export function parseCommand(text: string): ParsedCommand {
     throw new Error('empty input: command text must not be empty')
   }
 
-  // Strip leading @mention (e.g. "@bot", "@anything")
-  const withoutMention = trimmed.replace(/^@\S+\s+/, '')
-
-  const parts = withoutMention.trim().split(/\s+/)
-  const action = parts[0]
-
-  if (action === 'review') {
-    const mrUrl = parts[1]
-    if (!mrUrl || !/^https?:\/\//.test(mrUrl)) {
-      throw new Error('invalid review command: missing or invalid mrUrl')
-    }
-    return { action: 'review', mrUrl }
+  const urls = trimmed.match(URL_RE) ?? []
+  if (urls.length === 0) {
+    throw new Error('no url found')
+  }
+  if (urls.length > 1) {
+    throw new Error('multiple urls found')
   }
 
-  if (action === 'status') {
-    const taskId = parts[1]
-    if (!taskId) {
-      throw new Error('invalid status command: missing taskId')
-    }
-    return { action: 'status', taskId }
+  const mrUrl = urls[0]!
+  const parsed = new URL(mrUrl)
+
+  if (parsed.hostname !== SUPPORTED_HOST) {
+    throw new Error('unsupported host')
   }
 
-  throw new Error(`unsupported command: "${action}"`)
+  const match = parsed.pathname.match(MR_PATH_RE)
+  if (!match) {
+    throw new Error('invalid mr url')
+  }
+
+  const canonicalPath = match[1]!
+  return { action: 'review', mrUrl: `https://${SUPPORTED_HOST}${canonicalPath}` }
 }

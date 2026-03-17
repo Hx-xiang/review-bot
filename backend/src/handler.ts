@@ -14,15 +14,34 @@ export interface HandleResult {
   taskId?: string
 }
 
-const HELP_TEXT = '支持的命令：review <MR_URL> | status <task_id>'
+const HELP_TEXT = '我没有识别到可 review 的 GitLab MR 链接。\n目前仅支持 https://git-web.shulex-tech.com 下的 Merge Request 链接。'
 
-/**
- * Extract idempotency key from MR URL + headSha.
- * Uses projectPath + iid + headSha for cache key.
- * Example: https://gitlab.example.com/group/repo/-/merge_requests/42 + abc123 → "group/repo:42:abc123"
- */
+function mapParseErrorToReply(error: Error): string {
+  const message = error.message
+  if (message.includes('multiple urls')) {
+    return '我一次只支持处理一个 MR。\n请每次只发送一个 GitLab Merge Request 链接。'
+  }
+  if (message.includes('unsupported host')) {
+    return '这个链接目前不在支持范围内。\n当前仅支持 https://git-web.shulex-tech.com 下的 Merge Request 链接。'
+  }
+  if (message.includes('invalid mr url')) {
+    return '这个链接看起来不是有效的 GitLab Merge Request 链接。\n请直接发送 MR 链接，例如：https://git-web.shulex-tech.com/<group>/<repo>/-/merge_requests/123'
+  }
+  return HELP_TEXT
+}
+
+function mapGitLabErrorToReply(error: Error): string {
+  const message = error.message
+  if (message.includes('permission denied') || message.includes('HTTP 401') || message.includes('HTTP 403')) {
+    return '我暂时没有权限读取这个 MR 所在仓库。\n请确认当前 bot 账号是否已加入对应项目，并具备读取 Merge Request 的权限。'
+  }
+  if (message.includes('resource not found') || message.includes('HTTP 404')) {
+    return '我没能读取到这个 MR。\n可能是链接有误，或者该 MR 当前不可访问，请你确认链接是否正确。'
+  }
+  return '这次 review 执行失败了。\n不是你的输入问题，更像是系统侧异常。你可以稍后重试一次；如果持续失败，我再继续排查。'
+}
+
 function extractKey(mrUrl: string, headSha: string): string {
-  // Match /<namespace>/<project>/-/merge_requests/<iid>
   const match = mrUrl.match(/\/([^/]+\/[^/]+)\/-\/merge_requests\/(\d+)/)
   if (!match) {
     throw new Error(`Cannot parse MR URL: ${mrUrl}`)
@@ -30,9 +49,6 @@ function extractKey(mrUrl: string, headSha: string): string {
   return `${match[1]}:${match[2]}:${headSha}`
 }
 
-/**
- * Parse project path and iid from MR URL
- */
 function parseMrUrl(mrUrl: string): { projectPath: string; iid: number } {
   const match = mrUrl.match(/\/([^/]+\/[^/]+)\/-\/merge_requests\/(\d+)/)
   if (!match) {
@@ -53,12 +69,11 @@ export async function handleMessage(
   let cmd
   try {
     cmd = parseCommand(text)
-  } catch {
-    return { replyText: HELP_TEXT }
+  } catch (error) {
+    return { replyText: mapParseErrorToReply(error as Error) }
   }
 
   if (cmd.action === 'review') {
-    // Parse MR URL to get project path and iid
     let projectPath: string
     let iid: number
     try {
@@ -69,41 +84,26 @@ export async function handleMessage(
       return { replyText: `❌ 无法解析 MR URL: ${(err as Error).message}` }
     }
 
-    // Fetch MR to get current headSha
     let headSha: string
     try {
       const mr = await client.getMergeRequest(projectPath, iid)
       headSha = mr.sha
     } catch (err) {
-      return { replyText: `❌ 获取 MR 信息失败: ${(err as Error).message}` }
+      return { replyText: mapGitLabErrorToReply(err as Error) }
     }
 
-    // Build idempotency key with headSha
     const key = extractKey(cmd.mrUrl, headSha)
     const existing = await repo.findByKey(key)
 
-    // If already exists, return cached result based on status
     if (existing) {
-      if (existing.status === 'success') {
-        const result = existing.result as { summary?: string; blocking?: number; checks?: unknown[] } | undefined
-        const summary = result?.summary || '无摘要'
-        const blockingCount = result?.blocking || 0
-        const checksCount = result?.checks?.length || 0
-        return {
-          replyText: `✅ 审查已完成（缓存结果）\n\n${summary}\n\n🔴 Blocking: ${blockingCount} | ✅ Checks: ${checksCount}\n\ntask id: ${existing.id}`,
-          taskId: existing.id,
-        }
-      }
-
       if (existing.status === 'queued' || existing.status === 'running') {
         return {
-          replyText: `⏳ 正在审查中，task id: ${existing.id}`,
+          replyText: `我已收到该 MR，正在 review。\n链接：${cmd.mrUrl}`,
           taskId: existing.id,
         }
       }
 
       if (existing.status === 'failed') {
-        // Failed task - delete and retry
         await repo.deleteByKey(key)
         const task = await repo.createTask({
           mrUrl: cmd.mrUrl,
@@ -114,13 +114,16 @@ export async function handleMessage(
           senderContext,
         })
         return {
-          replyText: `❌ 上次审查失败，正在重新提交...\ntask id: ${task.id}`,
+          replyText: `我已收到该 MR，正在 review。\n链接：${cmd.mrUrl}`,
           taskId: task.id,
         }
       }
+
+      if (existing.status === 'success') {
+        await repo.deleteByKey(key)
+      }
     }
 
-    // No existing task - create new one
     const task = await repo.createTask({
       mrUrl: cmd.mrUrl,
       key,
@@ -130,18 +133,7 @@ export async function handleMessage(
       senderContext,
     })
     return {
-      replyText: `✅ 已收到，正在 review...\ntask id: ${task.id}`,
-      taskId: task.id,
-    }
-  }
-
-  if (cmd.action === 'status') {
-    const task = await repo.getTask(cmd.taskId)
-    if (!task) {
-      return { replyText: `未找到任务 ${cmd.taskId}` }
-    }
-    return {
-      replyText: `任务 ${task.id}\n状态: ${task.status}\nMR: ${task.mrUrl}`,
+      replyText: `我已收到该 MR，正在 review。\n链接：${cmd.mrUrl}`,
       taskId: task.id,
     }
   }

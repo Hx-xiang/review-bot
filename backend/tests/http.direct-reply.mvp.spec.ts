@@ -1,0 +1,83 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import type { FastifyInstance } from 'fastify'
+import { createServer } from '../src/server.js'
+import { createMemoryRepositories } from '../src/store/memory.js'
+import type { AppServices } from '../src/bootstrap.js'
+
+vi.mock('../src/dingtalk/parseCommand.js', () => ({
+  parseCommand: vi.fn(),
+}))
+
+import { parseCommand } from '../src/dingtalk/parseCommand.js'
+
+const mockParseCommand = vi.mocked(parseCommand)
+
+function makeClient() {
+  return {
+    getMergeRequest: vi.fn().mockResolvedValue({ sha: 'abc123' }),
+    getMergeRequestChanges: vi.fn(),
+    postMergeRequestNote: vi.fn(),
+  }
+}
+
+async function buildApp(notify = vi.fn().mockResolvedValue(undefined)): Promise<{ app: FastifyInstance; notify: ReturnType<typeof vi.fn> }> {
+  const repositories = createMemoryRepositories()
+  const client = makeClient()
+  const services: AppServices = {
+    config: {
+      gitlabBaseUrl: 'https://gitlab.example.com',
+      gitlabToken: 'token',
+      dingtalkAppKey: 'app-key',
+      dingtalkAppSecret: 'app-secret',
+      dingtalkWebhookToken: '',
+      gitlabCommentMode: 'off',
+      port: 3000,
+      openrouterApiKey: 'test-key',
+      databaseUrl: 'mysql://user:pass@127.0.0.1:3306/review_bot',
+    },
+    repositories,
+    client: client as never,
+    notify,
+    close: vi.fn().mockResolvedValue(undefined),
+  }
+
+  const app = await createServer(services)
+  return { app, notify }
+}
+
+describe('direct reply mvp', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('POST /message sends ack through notifier when conversation context exists and suppresses inline replyText', async () => {
+    mockParseCommand.mockReturnValue({
+      action: 'review',
+      mrUrl: 'https://git-web.shulex-tech.com/group/repo/-/merge_requests/1',
+    })
+
+    const notify = vi.fn().mockResolvedValue(undefined)
+    const { app } = await buildApp(notify)
+    const res = await app.inject({
+      method: 'POST',
+      url: '/message',
+      payload: {
+        text: '@bot 帮我看看 https://git-web.shulex-tech.com/group/repo/-/merge_requests/1',
+        senderId: 'staff-001',
+        conversationId: 'conv-001',
+      },
+    })
+
+    await new Promise((resolve) => setImmediate(resolve))
+
+    expect(notify).toHaveBeenCalledWith(
+      expect.stringContaining('我已收到该 MR，正在 review'),
+      expect.objectContaining({
+        staffId: 'staff-001',
+        conversationId: 'conv-001',
+      }),
+    )
+    expect(res.statusCode).toBe(200)
+    expect(res.json()).toEqual({ replyText: '', taskId: expect.any(String) })
+  })
+})

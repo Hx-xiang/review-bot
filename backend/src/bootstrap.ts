@@ -15,9 +15,9 @@ export interface AppServices {
   close(): Promise<void>
 }
 
-export function createAppServices(env: Record<string, string | undefined> = process.env): AppServices {
+export async function createAppServices(env: Record<string, string | undefined> = process.env): Promise<AppServices> {
   const config = loadConfig(env)
-  const { pool, db } = createMysqlDb(config.databaseUrl)
+  const { pool, db } = await createMysqlDb(config.databaseUrl)
 
   return {
     config,
