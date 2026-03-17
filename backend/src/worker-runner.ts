@@ -37,6 +37,8 @@ export async function startWorkerRunner(deps: {
         iid,
         '',
         { openrouterApiKey: (config as unknown as Record<string, string>)['openrouterApiKey'] ?? '' },
+        undefined,
+        config.gitlabCommentMode,
       )
 
       await repo.updateStatus(task.id, 'success', result as unknown as object)

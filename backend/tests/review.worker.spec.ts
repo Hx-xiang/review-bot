@@ -99,8 +99,6 @@ describe('runReview', () => {
     }
     mockFetch.mockResolvedValueOnce(makeOpenRouterResponse(aiResponse))
 
-    // Mock runChecks by using a repoPath that will cause lint to fail
-    // We'll use vi.mock to control runChecks
     const result = await runReview(client, 'group/repo', 3, '', config, {
       lint: 'fail',
       typecheck: 'pass',
@@ -111,5 +109,24 @@ describe('runReview', () => {
     const lintFindings = result.blocking_findings.filter(f => f.message.includes('lint') || f.message.includes('ESLint') || f.message.includes('Lint'))
     expect(lintFindings.length).toBeGreaterThan(0)
     expect(result.checks.lint).toBe('fail')
+  })
+
+  it('gitlabCommentMode on → posts merge request note', async () => {
+    const client = makeMockClient()
+    const aiResponse = {
+      summary: 'Adds login function',
+      blocking_findings: [],
+      suggestions: [],
+    }
+    mockFetch.mockResolvedValueOnce(makeOpenRouterResponse(aiResponse))
+
+    await runReview(client, 'group/repo', 4, '', config, undefined, 'on')
+
+    expect(client.postMergeRequestNote).toHaveBeenCalledTimes(1)
+    expect(client.postMergeRequestNote).toHaveBeenCalledWith(
+      'group/repo',
+      4,
+      expect.stringContaining('## 🤖 AI Code Review'),
+    )
   })
 })

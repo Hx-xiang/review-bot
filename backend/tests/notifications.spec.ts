@@ -1,11 +1,16 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
-const { spawnSync } = vi.hoisted(() => ({
-  spawnSync: vi.fn(),
+const { spawn, childOn, childUnref } = vi.hoisted(() => ({
+  childOn: vi.fn(),
+  childUnref: vi.fn(),
+  spawn: vi.fn(() => ({
+    on: childOn,
+    unref: childUnref,
+  })),
 }))
 
 vi.mock('child_process', () => ({
-  spawnSync,
+  spawn,
 }))
 
 import { createOpenClawNotifier } from '../src/notifications/notifier.js'
@@ -35,7 +40,6 @@ describe('notification helpers', () => {
   })
 
   it('sends openclaw notifications to the conversation and mentions the staff id', async () => {
-    spawnSync.mockReturnValue({ stdout: 'sent', error: undefined })
     const notify = createOpenClawNotifier()
 
     await notify('Review finished', {
@@ -43,14 +47,16 @@ describe('notification helpers', () => {
       conversationId: 'conv-01',
     })
 
-    expect(spawnSync).toHaveBeenCalledWith('openclaw', [
+    expect(spawn).toHaveBeenCalledWith('openclaw', [
       'message', 'send',
       '--channel', 'dingtalk-connector',
       '--target', 'conv-01',
       '--message', '@staff-01 Review finished',
     ], expect.objectContaining({
-      timeout: 15000,
-      encoding: 'utf8',
+      stdio: 'ignore',
+      detached: true,
     }))
+    expect(childOn).toHaveBeenCalledWith('error', expect.any(Function))
+    expect(childUnref).toHaveBeenCalled()
   })
 })

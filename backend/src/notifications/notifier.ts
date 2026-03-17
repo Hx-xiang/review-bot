@@ -1,4 +1,4 @@
-import { spawnSync } from 'child_process'
+import { spawn } from 'child_process'
 import type { SenderContext } from '../store/taskRepo.js'
 
 export type NotificationSender = (message: string, senderContext?: SenderContext) => Promise<void>
@@ -24,19 +24,21 @@ function formatMessage(message: string, senderContext?: SenderContext): string {
 export function createOpenClawNotifier(): NotificationSender {
   return async (message, senderContext) => {
     try {
-      const result = spawnSync('openclaw', [
+      const child = spawn('openclaw', [
         'message', 'send',
         '--channel', 'dingtalk-connector',
         '--target', resolveTarget(senderContext),
         '--message', formatMessage(message, senderContext),
       ], {
-        timeout: 15_000,
-        encoding: 'utf8',
+        stdio: 'ignore',
+        detached: true,
         env: { ...process.env },
       })
 
-      if (result.error) throw result.error
-      console.log('[notify]', result.stdout?.trim())
+      child.on('error', (error) => {
+        console.error('[notify] failed:', error)
+      })
+      child.unref()
     } catch (error) {
       console.error('[notify] failed:', error)
     }
