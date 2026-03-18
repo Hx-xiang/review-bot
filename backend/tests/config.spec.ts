@@ -35,4 +35,14 @@ describe('loadConfig', () => {
     expect(config.gitlabCommentMode).toBe('off')
     expect(config.port).toBe(3000)
   })
+
+  it('未配置 OPENROUTER_MODEL 时默认使用 anthropic/claude-opus-4.6', () => {
+    const config = loadConfig(BASE_ENV)
+    expect(config.openrouterModel).toBe('anthropic/claude-opus-4.6')
+  })
+
+  it('配置 OPENROUTER_MODEL 时使用环境变量值', () => {
+    const config = loadConfig({ ...BASE_ENV, OPENROUTER_MODEL: 'anthropic/claude-opus-4.6' })
+    expect(config.openrouterModel).toBe('anthropic/claude-opus-4.6')
+  })
 })

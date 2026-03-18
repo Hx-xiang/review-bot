@@ -54,6 +54,7 @@ describe('worker runner passes gitlab comment mode', () => {
       client,
       config: {
         openrouterApiKey: 'test-key',
+        openrouterModel: 'anthropic/claude-opus-4.6',
         gitlabCommentMode: 'on',
       } as any,
       sendReply,
@@ -66,7 +67,7 @@ describe('worker runner passes gitlab comment mode', () => {
       'group/repo',
       12,
       '',
-      expect.objectContaining({ openrouterApiKey: 'test-key' }),
+      expect.objectContaining({ openrouterApiKey: 'test-key', model: 'anthropic/claude-opus-4.6' }),
       undefined,
       'on',
     )

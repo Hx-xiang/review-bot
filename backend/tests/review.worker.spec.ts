@@ -47,7 +47,7 @@ function makeOpenRouterResponse(content: object) {
   }
 }
 
-const config = { openrouterApiKey: 'test-key', model: 'anthropic/claude-3.5-haiku' }
+const config = { openrouterApiKey: 'test-key', model: 'anthropic/claude-opus-4.6' }
 
 describe('runReview', () => {
   beforeEach(() => {
@@ -128,5 +128,73 @@ describe('runReview', () => {
       4,
       expect.stringContaining('## 🤖 AI Code Review'),
     )
+  })
+
+  it('logs OpenRouter fetch cause details when request fails', async () => {
+    const client = makeMockClient()
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const fetchError = new TypeError('fetch failed', {
+      cause: {
+        code: 'ETIMEDOUT',
+        address: 'openrouter.ai',
+        port: 443,
+      },
+    } as ErrorOptions)
+    mockFetch.mockRejectedValue(fetchError)
+
+    await expect(runReview(client, 'group/repo', 5, '', config)).rejects.toThrow('fetch failed')
+
+    expect(consoleError).toHaveBeenCalledWith(
+      '[runReview] OpenRouter request failed',
+      expect.objectContaining({
+        projectPath: 'group/repo',
+        iid: 5,
+        model: 'anthropic/claude-opus-4.6',
+        error: 'fetch failed',
+        cause: expect.objectContaining({
+          code: 'ETIMEDOUT',
+          address: 'openrouter.ai',
+          port: 443,
+        }),
+      }),
+    )
+    expect(mockFetch).toHaveBeenCalledTimes(3)
+
+    consoleError.mockRestore()
+  })
+
+  it('retries OpenRouter fetch failures before succeeding', async () => {
+    const client = makeMockClient()
+    const aiResponse = {
+      summary: 'Retried successfully',
+      blocking_findings: [],
+      suggestions: [],
+    }
+
+    mockFetch
+      .mockRejectedValueOnce(new TypeError('fetch failed'))
+      .mockResolvedValueOnce(makeOpenRouterResponse(aiResponse))
+
+    const result = await runReview(client, 'group/repo', 6, '', config)
+
+    expect(result.summary).toBe('Retried successfully')
+    expect(mockFetch).toHaveBeenCalledTimes(2)
+  })
+
+  it('parses JSON wrapped in markdown code fences', async () => {
+    const client = makeMockClient()
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        choices: [{ message: { content: '```json\n{"summary":"Wrapped json","blocking_findings":[],"suggestions":[]}\n```' } }],
+      }),
+    })
+
+    const result = await runReview(client, 'group/repo', 7, '', config)
+
+    expect(result.summary).toBe('Wrapped json')
+    expect(result.blocking_findings).toEqual([])
+    expect(result.suggestions).toEqual([])
   })
 })

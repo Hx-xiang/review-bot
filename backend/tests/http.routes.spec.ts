@@ -33,6 +33,7 @@ async function buildApp(): Promise<{ app: FastifyInstance; services: AppServices
       gitlabCommentMode: 'off',
       port: 3000,
       openrouterApiKey: 'test-key',
+      openrouterModel: 'anthropic/claude-opus-4.6',
       databaseUrl: 'mysql://user:pass@127.0.0.1:3306/review_bot',
     },
     repositories,

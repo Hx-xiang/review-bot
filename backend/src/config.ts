@@ -7,6 +7,7 @@ export interface AppConfig {
   gitlabCommentMode: 'off' | 'on'
   port: number
   openrouterApiKey?: string
+  openrouterModel: string
   databaseUrl: string
 }
 
@@ -27,6 +28,7 @@ export function loadConfig(env: Record<string, string | undefined>): AppConfig {
     gitlabCommentMode: (env['GITLAB_COMMENT_MODE'] === 'on' ? 'on' : 'off'),
     port: env['PORT'] ? parseInt(env['PORT'], 10) : 3000,
     openrouterApiKey: env['OPENROUTER_API_KEY'],
+    openrouterModel: env['OPENROUTER_MODEL'] || 'anthropic/claude-opus-4.6',
     databaseUrl: env['DATABASE_URL']!,
   }
 }

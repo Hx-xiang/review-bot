@@ -31,12 +31,19 @@ export async function registerRoutes(app: FastifyInstance, services: AppServices
       },
     })
 
-    if (senderContext?.conversationId) {
-      setImmediate(() => {
-        void notify(result.replyText, senderContext).catch((error) => {
-          req.log.error({ err: error }, 'failed to send direct reply notification')
-        })
+    if (result.taskId) {
+      console.info('[message] accepted review task', {
+        taskId: result.taskId,
+        mrUrl: result.replyText.includes('链接：') ? result.replyText.split('链接：')[1]?.trim() : undefined,
+        conversationId: senderContext?.conversationId,
+        staffId: senderContext?.staffId,
+        dingtalkId: senderContext?.dingtalkId,
+        hasSessionWebhook: Boolean(senderContext?.sessionWebhook),
+        sessionWebhookExpiredAt: senderContext?.sessionWebhookExpiredAt,
       })
+    }
+
+    if (senderContext?.conversationId) {
       return { replyText: '', taskId: result.taskId }
     }
 

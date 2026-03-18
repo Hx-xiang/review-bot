@@ -18,6 +18,9 @@ export interface MRChange {
   renamed_file: boolean
 }
 
+const RETRYABLE_HTTP_STATUS = new Set([429, 500, 502, 503, 504])
+const MAX_FETCH_ATTEMPTS = 3
+
 export class GitLabClient {
   constructor(private baseUrl: string, private token: string) {}
 
@@ -29,17 +32,45 @@ export class GitLabClient {
   }
 
   private async request(url: string, options?: RequestInit): Promise<Response> {
-    const res = await fetch(url, { ...options, headers: this.headers })
-    if (!res.ok) {
-      if (res.status === 401 || res.status === 403) {
-        throw new Error(`GitLab permission denied: HTTP ${res.status}`)
+    let lastError: unknown
+
+    for (let attempt = 1; attempt <= MAX_FETCH_ATTEMPTS; attempt += 1) {
+      try {
+        const res = await fetch(url, { ...options, headers: this.headers })
+        if (!res.ok) {
+          if (res.status === 401 || res.status === 403) {
+            throw new Error(`GitLab permission denied: HTTP ${res.status}`)
+          }
+          if (res.status === 404) {
+            throw new Error(`GitLab resource not found: ${url}`)
+          }
+          if (RETRYABLE_HTTP_STATUS.has(res.status) && attempt < MAX_FETCH_ATTEMPTS) {
+            console.warn('[GitLabClient] retrying HTTP error', { url, status: res.status, attempt })
+            continue
+          }
+          throw new Error(`GitLab API error: HTTP ${res.status}`)
+        }
+        return res
+      } catch (err) {
+        lastError = err
+        const isNetworkError = err instanceof TypeError && err.message === 'fetch failed'
+        const cause = err instanceof Error && 'cause' in err
+          ? (err as Error & { cause?: unknown }).cause
+          : undefined
+        if (isNetworkError && attempt < MAX_FETCH_ATTEMPTS) {
+          console.warn('[GitLabClient] retrying network error', {
+            url,
+            attempt,
+            error: err.message,
+            cause,
+          })
+          continue
+        }
+        throw err
       }
-      if (res.status === 404) {
-        throw new Error(`GitLab resource not found: ${url}`)
-      }
-      throw new Error(`GitLab API error: HTTP ${res.status}`)
     }
-    return res
+
+    throw lastError instanceof Error ? lastError : new Error('GitLab request failed')
   }
 
   private projectUrl(projectPath: string): string {

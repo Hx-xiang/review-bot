@@ -33,6 +33,7 @@ async function buildApp(notify = vi.fn().mockResolvedValue(undefined)): Promise<
       gitlabCommentMode: 'off',
       port: 3000,
       openrouterApiKey: 'test-key',
+      openrouterModel: 'anthropic/claude-opus-4.6',
       databaseUrl: 'mysql://user:pass@127.0.0.1:3306/review_bot',
     },
     repositories,
@@ -50,7 +51,7 @@ describe('direct reply mvp', () => {
     vi.clearAllMocks()
   })
 
-  it('POST /message sends ack through notifier when conversation context exists and suppresses inline replyText', async () => {
+  it('POST /message suppresses inline replyText and does not send start notification when conversation context exists', async () => {
     mockParseCommand.mockReturnValue({
       action: 'review',
       mrUrl: 'https://git-web.shulex-tech.com/group/repo/-/merge_requests/1',
@@ -70,13 +71,39 @@ describe('direct reply mvp', () => {
 
     await new Promise((resolve) => setImmediate(resolve))
 
-    expect(notify).toHaveBeenCalledWith(
+    expect(notify).not.toHaveBeenCalledWith(
       expect.stringContaining('我已收到该 MR，正在 review'),
-      expect.objectContaining({
-        staffId: 'staff-001',
-        conversationId: 'conv-001',
-      }),
+      expect.anything(),
     )
+    expect(res.statusCode).toBe(200)
+    expect(res.json()).toEqual({ replyText: '', taskId: expect.any(String) })
+  })
+
+  it('POST /message accepts session webhook fields without sending a start notification', async () => {
+    mockParseCommand.mockReturnValue({
+      action: 'review',
+      mrUrl: 'https://git-web.shulex-tech.com/group/repo/-/merge_requests/1',
+    })
+
+    const notify = vi.fn().mockResolvedValue(undefined)
+    const { app } = await buildApp(notify)
+    const res = await app.inject({
+      method: 'POST',
+      url: '/message',
+      payload: {
+        text: '@bot 帮我看看 https://git-web.shulex-tech.com/group/repo/-/merge_requests/1',
+        senderStaffId: 'manager9847',
+        senderDingtalkId: '$:LWCP_v1:$abc123',
+        senderNick: '何翔',
+        conversationId: 'conv-001',
+        sessionWebhook: 'https://example.com/session-webhook',
+        sessionWebhookExpiredAt: 1899999999999,
+      },
+    })
+
+    await new Promise((resolve) => setImmediate(resolve))
+
+    expect(notify).not.toHaveBeenCalled()
     expect(res.statusCode).toBe(200)
     expect(res.json()).toEqual({ replyText: '', taskId: expect.any(String) })
   })

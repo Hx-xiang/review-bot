@@ -107,5 +107,42 @@ describe('GitLabClient', () => {
 
       await expect(client.getMergeRequest(projectPath, 1)).rejects.toThrow('not found')
     })
+
+    it('retries network fetch failures before succeeding', async () => {
+      const consoleWarn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      mockFetch
+        .mockRejectedValueOnce(new TypeError('fetch failed', {
+          cause: { code: 'ETIMEDOUT', address: 'gitlab.example.com', port: 443 },
+        } as ErrorOptions))
+        .mockResolvedValueOnce({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            iid: 42,
+            title: 'Retried MR',
+            state: 'opened',
+            author: { name: 'Alice', username: 'alice' },
+            sha: 'abc123',
+            source_branch: 'feature/foo',
+            target_branch: 'main',
+            web_url: 'https://gitlab.example.com/group/repo/-/merge_requests/42',
+          }),
+        })
+
+      const mr = await client.getMergeRequest(projectPath, 42)
+
+      expect(mr.title).toBe('Retried MR')
+      expect(mockFetch).toHaveBeenCalledTimes(2)
+      expect(consoleWarn).toHaveBeenCalledWith(
+        '[GitLabClient] retrying network error',
+        expect.objectContaining({
+          url: expect.stringContaining('/merge_requests/42'),
+          attempt: 1,
+          error: 'fetch failed',
+          cause: expect.objectContaining({ code: 'ETIMEDOUT', address: 'gitlab.example.com', port: 443 }),
+        }),
+      )
+      consoleWarn.mockRestore()
+    })
   })
 })
