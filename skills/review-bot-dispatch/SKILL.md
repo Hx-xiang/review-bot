@@ -86,7 +86,7 @@ description: Use when handling chat-triggered `review <MR_URL>` commands for thi
 
 - 提取 `senderStaffId` / `senderDingtalkId` / `conversationId` / 可用的 `sessionWebhook`
 - 调用 review-bot `/message`
-- 若成功拿到 `taskId`，返回 `NO_REPLY`
+- 若成功拿到 `taskId`，直接正常退出，不输出任何文本
 - 若失败，返回一句简短错误
 - 不要输出 taskId 给用户
 - 不要输出“正在等待”之类的中间状态
