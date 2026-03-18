@@ -43,7 +43,7 @@ async function buildApp(notify = vi.fn().mockResolvedValue(undefined)): Promise<
       dingtalkAppSecret: 'app-secret',
       dingtalkWebhookToken: '',
       gitlabCommentMode: 'off',
-      port: 3000,
+      port: 17001,
       openrouterApiKey: 'test-key',
       openrouterModel: 'anthropic/claude-opus-4.6',
       databaseUrl: 'mysql://user:pass@127.0.0.1:3306/review_bot',

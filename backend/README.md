@@ -33,7 +33,7 @@ npm run dev
 | `DINGTALK_WEBHOOK_TOKEN` | No | — | DingTalk webhook token (reserved, not used in current implementation) |
 | `DATABASE_URL` | Yes | — | OceanBase/MySQL connection string, e.g. `mysql://user:password@host:3306/review_bot` |
 | `GITLAB_COMMENT_MODE` | No | `off` | Post review comments on GitLab MR (`off` or `on`) |
-| `PORT` | No | `3000` | HTTP server port |
+| `PORT` | No | `17001` | HTTP server port |
 
 ## Supported Commands
 

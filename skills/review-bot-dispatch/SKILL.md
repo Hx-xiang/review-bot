@@ -39,22 +39,38 @@ description: Use when handling chat-triggered `review <MR_URL>` commands for thi
 - 不要回复 `已提交，任务 ID...`
 - 不要回复 `status <taskId>`
 - 不要补解释性文案
-- 提交完隔离任务后直接结束本轮，**使用 `sessions_yield` 静默结束**
-- **不要输出 `NO_REPLY`**，避免流式阶段泄漏 `NO`
+- 提交完隔离任务后直接结束本轮，**使用 `sessions_yield({ message: "NO_REPLY" })` 静默结束**
+- 不要把 `NO_REPLY` 当普通 assistant 文本输出，避免流式阶段泄漏 `NO`
 
 ### 3. 隔离 session 只负责“提交 review 请求”
 
 隔离 session 做这些事：
 
 1. 从 gateway 日志提取 sender context
-2. 调 `POST http://localhost:3000/message`
-3. 如果返回 `taskId`，**成功时输出 `NO_REPLY`**
+2. 调 `POST http://localhost:17001/message`
+3. 如果返回 `taskId`，成功时**不输出任何用户可见文本**
 4. 只有在提交失败时，才输出一条简短错误
 
 也就是说：
 
 - 成功提交 → chat 侧不出现 taskId 提示
 - 失败提交 → 才让用户看到错误
+
+### 4. 静默必须走会话层，不走空文本
+
+父会话在 `sessions_spawn` 成功后，必须：
+
+- 调用 `sessions_yield({ message: "NO_REPLY" })`
+
+不要：
+
+- 直接输出 `NO_REPLY`
+- 直接完全无回复收尾
+
+原因：
+
+- 普通文本 `NO_REPLY` 可能在流式阶段泄漏成 `NO`
+- 完全无回复会让 DingTalk connector 误判为“纯媒体消息”，生成默认提示“媒体已发送”
 
 ### 4. 最终结果交给 review-bot 自己发送
 

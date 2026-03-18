@@ -26,7 +26,7 @@ export function loadConfig(env: Record<string, string | undefined>): AppConfig {
     dingtalkAppSecret: env['DINGTALK_APP_SECRET']!,
     dingtalkWebhookToken: env['DINGTALK_WEBHOOK_TOKEN'] ?? '',
     gitlabCommentMode: (env['GITLAB_COMMENT_MODE'] === 'on' ? 'on' : 'off'),
-    port: env['PORT'] ? parseInt(env['PORT'], 10) : 3000,
+    port: env['PORT'] ? parseInt(env['PORT'], 10) : 17001,
     openrouterApiKey: env['OPENROUTER_API_KEY'],
     openrouterModel: env['OPENROUTER_MODEL'] || 'anthropic/claude-opus-4.6',
     databaseUrl: env['DATABASE_URL']!,

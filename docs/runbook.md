@@ -14,7 +14,7 @@ GitLab MR 代码评审机器人，通过 OpenClaw channel 接收钉钉消息，�
 | `DINGTALK_APP_SECRET` | 必填 | — | 钉钉应用 App Secret |
 | `DINGTALK_WEBHOOK_TOKEN` | 选填 | — | 钉钉 Webhook Token（保留字段，当前实现不使用） |
 | `GITLAB_COMMENT_MODE` | 选填 | `off` | 是否回写 GitLab MR 评论（`off` \| `on`） |
-| `PORT` | 选填 | `3000` | HTTP 服务端口（当前 MVP 未启用 HTTP 端点） |
+| `PORT` | 选填 | `17001` | HTTP 服务端口（当前 MVP 未启用 HTTP 端点） |
 
 ---
 

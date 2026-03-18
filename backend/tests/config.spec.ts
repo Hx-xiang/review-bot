@@ -33,7 +33,7 @@ describe('loadConfig', () => {
     expect(config.dingtalkAppSecret).toBe('app-secret-456')
     expect(config.databaseUrl).toBe('mysql://user:pass@127.0.0.1:3306/review_bot')
     expect(config.gitlabCommentMode).toBe('off')
-    expect(config.port).toBe(3000)
+    expect(config.port).toBe(17001)
   })
 
   it('未配置 OPENROUTER_MODEL 时默认使用 anthropic/claude-opus-4.6', () => {
