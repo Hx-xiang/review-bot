@@ -46,7 +46,7 @@ description: Use when handling chat-triggered `review <MR_URL>` commands for thi
 
 隔离 session 做这些事：
 
-1. 从 gateway 日志提取 sender context
+1. 优先从 `~/.openclaw/state/dingtalk-connector/latest-context.json` 读取 sender context；缺失时再回退 gateway 日志
 2. 调 `POST http://localhost:17001/message`
 3. 如果返回 `taskId`，成功时**不输出任何用户可见文本**
 4. 只有在提交失败时，才输出一条简短错误
@@ -84,7 +84,7 @@ description: Use when handling chat-triggered `review <MR_URL>` commands for thi
 
 父会话在命中 review 时，使用 `sessions_spawn` 提交一个一次性任务。任务应明确要求子 session：
 
-- 提取 `senderStaffId` / `senderDingtalkId` / `conversationId` / 可用的 `sessionWebhook`
+- 提取 `senderStaffId` / `senderDingtalkId` / `conversationId` / 可用的 `sessionWebhook`（优先读 `~/.openclaw/state/dingtalk-connector/latest-context.json`）
 - 调用 review-bot `/message`
 - 若成功拿到 `taskId`，直接正常退出，不输出任何文本
 - 若失败，返回一句简短错误
