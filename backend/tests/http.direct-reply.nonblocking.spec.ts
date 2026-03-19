@@ -79,7 +79,7 @@ describe('direct reply non-blocking', () => {
     expect(response).not.toBe('timeout')
     if (response !== 'timeout') {
       expect(response.statusCode).toBe(200)
-      expect(response.json()).toEqual({ replyText: '', taskId: expect.any(String) })
+      expect(response.json()).toEqual({ replyText: '已收到，正在 review，请稍候。', taskId: expect.any(String) })
     }
 
     resolveNotify?.()

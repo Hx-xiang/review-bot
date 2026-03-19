@@ -12,9 +12,12 @@ export interface HandlerContext {
 export interface HandleResult {
   replyText: string
   taskId?: string
+  mrUrl?: string
 }
 
 const HELP_TEXT = '我没有识别到可 review 的 GitLab MR 链接。\n目前仅支持 https://git-web.shulex-tech.com 下的 Merge Request 链接。'
+const REVIEW_ACCEPTED_ACK = '已收到，正在处理，请稍候。'
+const REVIEW_RETRY_LATER = 'review 提交失败，请稍后重试。'
 
 function mapParseErrorToReply(error: Error): string {
   const message = error.message
@@ -38,7 +41,7 @@ function mapGitLabErrorToReply(error: Error): string {
   if (message.includes('resource not found') || message.includes('HTTP 404')) {
     return '我没能读取到这个 MR。\n可能是链接有误，或者该 MR 当前不可访问，请你确认链接是否正确。'
   }
-  return '这次 review 执行失败了。\n不是你的输入问题，更像是系统侧异常。你可以稍后重试一次；如果持续失败，我再继续排查。'
+  return REVIEW_RETRY_LATER
 }
 
 function extractKey(mrUrl: string, headSha: string): string {
@@ -98,8 +101,9 @@ export async function handleMessage(
     if (existing) {
       if (existing.status === 'queued' || existing.status === 'running') {
         return {
-          replyText: `我已收到该 MR，正在 review。\n链接：${cmd.mrUrl}`,
+          replyText: REVIEW_ACCEPTED_ACK,
           taskId: existing.id,
+          mrUrl: cmd.mrUrl,
         }
       }
 
@@ -114,8 +118,9 @@ export async function handleMessage(
           senderContext,
         })
         return {
-          replyText: `我已收到该 MR，正在 review。\n链接：${cmd.mrUrl}`,
+          replyText: REVIEW_ACCEPTED_ACK,
           taskId: task.id,
+          mrUrl: cmd.mrUrl,
         }
       }
 
@@ -133,8 +138,9 @@ export async function handleMessage(
       senderContext,
     })
     return {
-      replyText: `我已收到该 MR，正在 review。\n链接：${cmd.mrUrl}`,
+      replyText: REVIEW_ACCEPTED_ACK,
       taskId: task.id,
+      mrUrl: cmd.mrUrl,
     }
   }
 

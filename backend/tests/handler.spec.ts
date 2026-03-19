@@ -85,8 +85,8 @@ describe('handleMessage', () => {
       headSha: 'abc123',
       senderContext: undefined,
     })
-    expect(result.replyText).toContain('我已收到该 MR，正在 review')
-    expect(result.replyText).toContain(mrUrl)
+    expect(result.replyText).toBe('已收到，正在处理，请稍候。')
+    expect(result.mrUrl).toBe(mrUrl)
     expect(result.taskId).toBe('task-123')
   })
 
@@ -118,8 +118,8 @@ describe('handleMessage', () => {
     })
 
     expect(repo.createTask).not.toHaveBeenCalled()
-    expect(result.replyText).toContain('我已收到该 MR，正在 review')
-    expect(result.replyText).toContain(mrUrl)
+    expect(result.replyText).toBe('已收到，正在处理，请稍候。')
+    expect(result.mrUrl).toBe(mrUrl)
   })
 
   it('review command with new headSha → different key → creates new task', async () => {
@@ -157,7 +157,8 @@ describe('handleMessage', () => {
       headSha: 'new456',
       senderContext: undefined,
     })
-    expect(result.replyText).toContain('我已收到该 MR，正在 review')
+    expect(result.replyText).toBe('已收到，正在处理，请稍候。')
+    expect(result.mrUrl).toBe(mrUrl)
     expect(result.taskId).toBe('task-new')
   })
 
@@ -204,8 +205,8 @@ describe('handleMessage', () => {
 
     expect(repo.deleteByKey).toHaveBeenCalledWith('mygroup/myrepo:42:abc123')
     expect(repo.createTask).toHaveBeenCalled()
-    expect(result.replyText).toContain('我已收到该 MR，正在 review')
-    expect(result.replyText).toContain(mrUrl)
+    expect(result.replyText).toBe('已收到，正在处理，请稍候。')
+    expect(result.mrUrl).toBe(mrUrl)
     expect(result.taskId).toBe('task-after-success')
   })
 
@@ -256,8 +257,8 @@ describe('handleMessage', () => {
       headSha: 'abc123',
       senderContext: undefined,
     })
-    expect(result.replyText).toContain('我已收到该 MR，正在 review')
-    expect(result.replyText).toContain(mrUrl)
+    expect(result.replyText).toBe('已收到，正在处理，请稍候。')
+    expect(result.mrUrl).toBe(mrUrl)
     expect(result.taskId).toBe('task-retry')
   })
 
@@ -271,5 +272,24 @@ describe('handleMessage', () => {
     const result = await handleMessage('foo bar', { repo, client, sendReply })
 
     expect(result.replyText).toContain('我没有识别到可 review 的 GitLab MR 链接')
+  })
+
+  it('unexpected review submission failure → returns retry-later message without internal details', async () => {
+    const mrUrl = 'https://gitlab.example.com/mygroup/myrepo/-/merge_requests/42'
+    mockParseCommand.mockReturnValue({ action: 'review', mrUrl })
+
+    const result = await handleMessage(mrUrl, {
+      repo: makeRepo(),
+      client: makeClient({
+        getMergeRequest: vi.fn().mockRejectedValue(new Error('OpenClaw worker webhook failed on port 17001')),
+      }),
+      sendReply,
+    })
+
+    expect(result.replyText).toBe('review 提交失败，请稍后重试。')
+    expect(result.replyText).not.toContain('OpenClaw')
+    expect(result.replyText).not.toContain('worker')
+    expect(result.replyText).not.toContain('webhook')
+    expect(result.replyText).not.toContain('17001')
   })
 })

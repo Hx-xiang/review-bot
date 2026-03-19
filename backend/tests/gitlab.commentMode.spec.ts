@@ -29,6 +29,7 @@ const mockAIResult = {
   summary: 'Looks good overall',
   blocking_findings: [{ file: 'src/foo.ts', message: 'Unused variable', severity: 'warning' }],
   suggestions: [{ file: 'src/foo.ts', message: 'Consider adding a comment' }],
+  findings: [],
 }
 
 const checksOverride: CheckResult = {
@@ -43,6 +44,7 @@ function makeClient(overrides?: Partial<GitLabClient>): GitLabClient {
     getMergeRequest: vi.fn().mockResolvedValue(mockMR),
     getMergeRequestChanges: vi.fn().mockResolvedValue(mockChanges),
     postMergeRequestNote: vi.fn().mockResolvedValue(undefined),
+    postMergeRequestDiffNote: vi.fn().mockResolvedValue(undefined),
     ...overrides,
   } as unknown as GitLabClient
 }
@@ -68,13 +70,11 @@ describe('GitLab comment mode', () => {
     expect(client.postMergeRequestNote).not.toHaveBeenCalled()
   })
 
-  it('GITLAB_COMMENT_MODE=on → postMergeRequestNote is called with summary in body', async () => {
+  it('GITLAB_COMMENT_MODE=on → runReview still does not post notes directly', async () => {
     const client = makeClient()
 
     await runReview(client, 'group/project', 1, '', { openrouterApiKey: 'key' }, checksOverride, 'on')
 
-    expect(client.postMergeRequestNote).toHaveBeenCalledOnce()
-    const [, , body] = (client.postMergeRequestNote as ReturnType<typeof vi.fn>).mock.calls[0]
-    expect(body).toContain(mockAIResult.summary)
+    expect(client.postMergeRequestNote).not.toHaveBeenCalled()
   })
 })

@@ -51,7 +51,7 @@ describe('direct reply mvp', () => {
     vi.clearAllMocks()
   })
 
-  it('POST /message suppresses inline replyText and does not send start notification when conversation context exists', async () => {
+  it('POST /message returns fixed ack and does not send start notification when conversation context exists', async () => {
     mockParseCommand.mockReturnValue({
       action: 'review',
       mrUrl: 'https://git-web.shulex-tech.com/group/repo/-/merge_requests/1',
@@ -72,11 +72,11 @@ describe('direct reply mvp', () => {
     await new Promise((resolve) => setImmediate(resolve))
 
     expect(notify).not.toHaveBeenCalledWith(
-      expect.stringContaining('我已收到该 MR，正在 review'),
+      expect.stringContaining('已收到，正在处理，请稍候。'),
       expect.anything(),
     )
     expect(res.statusCode).toBe(200)
-    expect(res.json()).toEqual({ replyText: '', taskId: expect.any(String) })
+    expect(res.json()).toEqual({ replyText: '已收到，正在 review，请稍候。', taskId: expect.any(String) })
   })
 
   it('POST /message accepts session webhook fields without sending a start notification', async () => {
@@ -105,6 +105,6 @@ describe('direct reply mvp', () => {
 
     expect(notify).not.toHaveBeenCalled()
     expect(res.statusCode).toBe(200)
-    expect(res.json()).toEqual({ replyText: '', taskId: expect.any(String) })
+    expect(res.json()).toEqual({ replyText: '已收到，正在 review，请稍候。', taskId: expect.any(String) })
   })
 })

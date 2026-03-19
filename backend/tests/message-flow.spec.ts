@@ -50,7 +50,7 @@ describe('message flow', () => {
     vi.clearAllMocks()
   })
 
-  it('still returns taskId while suppressing start notification for conversation requests', async () => {
+  it('returns fixed ack while suppressing start notification for conversation requests', async () => {
     mockParseCommand.mockReturnValue({
       action: 'review',
       mrUrl: 'https://git-web.shulex-tech.com/group/repo/-/merge_requests/1',
@@ -71,7 +71,7 @@ describe('message flow', () => {
     await new Promise((resolve) => setImmediate(resolve))
 
     expect(res.statusCode).toBe(200)
-    expect(res.json()).toEqual({ replyText: '', taskId: expect.any(String) })
+    expect(res.json()).toEqual({ replyText: '已收到，正在 review，请稍候。', taskId: expect.any(String) })
     expect(notify).not.toHaveBeenCalled()
   })
 })

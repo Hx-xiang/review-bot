@@ -70,8 +70,7 @@ describe('handleMessage MVP behavior', () => {
       sendReply,
     })
 
-    expect(result.replyText).toContain('我已收到该 MR，正在 review')
-    expect(result.replyText).toContain(mrUrl)
+    expect(result.replyText).toBe('已收到，正在处理，请稍候。')
     expect(result.taskId).toBe('task-123')
   })
 
@@ -88,6 +87,9 @@ describe('handleMessage MVP behavior', () => {
     })
 
     expect(result.replyText).toContain('我暂时没有权限读取这个 MR 所在仓库')
+    expect(result.replyText).not.toContain('OpenClaw')
+    expect(result.replyText).not.toContain('worker')
+    expect(result.replyText).not.toContain('webhook')
   })
 
   it('returns not-found style message when gitlab cannot find the mr', async () => {
@@ -103,6 +105,23 @@ describe('handleMessage MVP behavior', () => {
     })
 
     expect(result.replyText).toContain('我没能读取到这个 MR')
+  })
+
+  it('returns generic friendly failure for unexpected gitlab errors', async () => {
+    const mrUrl = 'https://git-web.shulex-tech.com/mygroup/myrepo/-/merge_requests/42'
+    mockParseCommand.mockReturnValue({ action: 'review', mrUrl })
+
+    const result = await handleMessage(mrUrl, {
+      repo: makeRepo(),
+      client: makeClient({
+        getMergeRequest: vi.fn().mockRejectedValue(new Error('dial tcp 127.0.0.1:17001: connect ECONNREFUSED')),
+      }),
+      sendReply,
+    })
+
+    expect(result.replyText).toBe('review 提交失败，请稍后重试。')
+    expect(result.replyText).not.toContain('127.0.0.1')
+    expect(result.replyText).not.toContain('17001')
   })
 
   it('returns invalid-link guidance when parseCommand rejects a non-mr url', async () => {

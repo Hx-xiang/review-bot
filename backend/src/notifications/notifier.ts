@@ -1,5 +1,6 @@
 import { spawn } from 'child_process'
 import type { SenderContext } from '../store/taskRepo.js'
+import { formatReviewMessage } from './formatReviewMessage.js'
 
 export type NotificationSender = (message: string, senderContext?: SenderContext) => Promise<void>
 
@@ -63,7 +64,8 @@ function formatMessage(message: string, senderContext?: SenderContext): string {
 export function createOpenClawNotifier(): NotificationSender {
   return async (message, senderContext) => {
     const target = resolveTarget(senderContext)
-    const formattedMessage = formatMessage(message, senderContext)
+    const visibleMessage = formatReviewMessage(message)
+    const formattedMessage = formatMessage(visibleMessage, senderContext)
 
     try {
       const taskId = extractTaskId(message)
@@ -80,7 +82,7 @@ export function createOpenClawNotifier(): NotificationSender {
       })
 
       if (hasUsableSessionWebhook(senderContext)) {
-        await sendViaSessionWebhook(message, senderContext)
+        await sendViaSessionWebhook(visibleMessage, senderContext)
         console.info('[notify] sent via session webhook', {
           hasStaffId: Boolean(senderContext.staffId),
           conversationId: senderContext.conversationId,

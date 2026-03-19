@@ -34,7 +34,7 @@ export async function registerRoutes(app: FastifyInstance, services: AppServices
     if (result.taskId) {
       console.info('[message] accepted review task', {
         taskId: result.taskId,
-        mrUrl: result.replyText.includes('链接：') ? result.replyText.split('链接：')[1]?.trim() : undefined,
+        mrUrl: result.mrUrl,
         conversationId: senderContext?.conversationId,
         staffId: senderContext?.staffId,
         dingtalkId: senderContext?.dingtalkId,
@@ -43,8 +43,8 @@ export async function registerRoutes(app: FastifyInstance, services: AppServices
       })
     }
 
-    if (senderContext?.conversationId) {
-      return { replyText: '', taskId: result.taskId }
+    if (senderContext?.conversationId && result.taskId) {
+      return { replyText: '已收到，正在 review，请稍候。', taskId: result.taskId }
     }
 
     return { replyText: result.replyText, taskId: result.taskId }
