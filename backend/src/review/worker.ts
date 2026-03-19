@@ -1,54 +1,106 @@
 import type { GitLabClient } from '../gitlab/client.js'
 import { runChecks, type CheckResult } from './runChecks.js'
 import { buildPrompt } from './buildPrompt.js'
-
-export interface ReviewResult {
-  summary: string
-  blocking_findings: Array<{ file: string; line?: number; message: string; severity: 'error' | 'warning' }>
-  suggestions: Array<{ file: string; message: string }>
-  checks: { lint: string; typecheck: string; unit: string }
-}
-
-interface AIReviewResponse {
-  summary?: string
-  blocking_findings?: Array<{ file: string; line?: number; message: string; severity: string }>
-  suggestions?: Array<{ file: string; message: string }>
-}
+import type {
+  AIReviewResponse,
+  FindingConfidence,
+  OverviewFallbackReason,
+  ReviewFinding,
+  ReviewResult,
+} from './types.js'
 
 const EMPTY_RESULT: ReviewResult = {
   summary: '',
   blocking_findings: [],
   suggestions: [],
+  findings: [],
   checks: { lint: 'skip', typecheck: 'skip', unit: 'skip' },
 }
 
 const RETRYABLE_HTTP_STATUS = new Set([429, 500, 502, 503, 504])
 const MAX_OPENROUTER_ATTEMPTS = 3
 
-function formatReviewComment(result: ReviewResult): string {
-  const blockingList = result.blocking_findings.length > 0
-    ? result.blocking_findings.map(f => `- [${f.severity}] ${f.file}: ${f.message}`).join('\n')
-    : '无'
-  const suggestionList = result.suggestions.length > 0
-    ? result.suggestions.map(s => `- ${s.file}: ${s.message}`).join('\n')
-    : '无'
-  return `## 🤖 AI Code Review
-
-**概要：** ${result.summary}
-
-**Blocking 问题（${result.blocking_findings.length}个）：**
-${blockingList}
-
-**建议（${result.suggestions.length}个）：**
-${suggestionList}
-
-**检查结果：** lint: ${result.checks.lint} | typecheck: ${result.checks.typecheck} | unit: ${result.checks.unit}`
-}
+type RawFinding = AIReviewResponse['findings'] extends Array<infer T> ? T : never
 
 function unwrapJsonCodeFence(raw: string): string {
   const trimmed = raw.trim()
   const fenced = trimmed.match(/^```(?:json)?\s*\n?([\s\S]*?)\n?```$/i)
   return fenced ? fenced[1].trim() : trimmed
+}
+
+function normalizeSeverity(rawSeverity: string | undefined): ReviewFinding['severity'] {
+  return rawSeverity === 'blocking' || rawSeverity === 'important' || rawSeverity === 'info'
+    ? rawSeverity
+    : 'info'
+}
+
+function normalizeConfidence(rawConfidence: string | undefined): FindingConfidence {
+  return rawConfidence === 'high' || rawConfidence === 'medium' || rawConfidence === 'low'
+    ? rawConfidence
+    : 'medium'
+}
+
+function normalizeFallbackReason(rawReason: string | undefined): OverviewFallbackReason {
+  return rawReason === 'cross-file'
+    || rawReason === 'summary-only'
+    || rawReason === 'missing-line'
+    || rawReason === 'invalid-location'
+    ? rawReason
+    : 'summary-only'
+}
+
+function normalizeLineComment(raw: RawFinding): Extract<ReviewFinding, { kind: 'line-comment' }> | null {
+  if (!raw?.summary || !raw.body || !raw.file) return null
+  if (typeof raw.newLine !== 'number' && typeof raw.oldLine !== 'number') return null
+
+  return {
+    severity: normalizeSeverity(raw.severity),
+    kind: 'line-comment',
+    summary: raw.summary,
+    body: raw.body,
+    file: raw.file,
+    newLine: typeof raw.newLine === 'number' ? raw.newLine : undefined,
+    oldLine: typeof raw.oldLine === 'number' ? raw.oldLine : undefined,
+    confidence: normalizeConfidence(raw.confidence),
+  }
+}
+
+function normalizeOverviewComment(
+  raw: RawFinding,
+  fallbackReason?: OverviewFallbackReason,
+): Extract<ReviewFinding, { kind: 'overview-comment' }> | null {
+  if (!raw?.summary || !raw.body) return null
+
+  return {
+    severity: normalizeSeverity(raw.severity),
+    kind: 'overview-comment',
+    summary: raw.summary,
+    body: raw.body,
+    confidence: normalizeConfidence(raw.confidence),
+    fallbackReason: fallbackReason ?? normalizeFallbackReason(raw.fallbackReason),
+    ...(raw.file ? { file: raw.file } : {}),
+  }
+}
+
+function normalizeFinding(raw: RawFinding): ReviewFinding | null {
+  if (!raw?.summary || !raw.body) return null
+
+  if (raw.kind === 'overview-comment') {
+    return normalizeOverviewComment(raw)
+  }
+
+  if (raw.kind === 'line-comment') {
+    return normalizeLineComment(raw) ?? normalizeOverviewComment(
+      raw,
+      raw.file ? 'missing-line' : 'invalid-location',
+    )
+  }
+
+  if (raw.file && (typeof raw.newLine === 'number' || typeof raw.oldLine === 'number')) {
+    return normalizeLineComment({ ...raw, kind: 'line-comment' })
+  }
+
+  return normalizeOverviewComment(raw)
 }
 
 export async function runReview(
@@ -58,7 +110,7 @@ export async function runReview(
   repoPath: string,
   config: { openrouterApiKey: string; model?: string },
   _checksOverride?: CheckResult,
-  gitlabCommentMode: 'on' | 'off' = 'off',
+  _gitlabCommentMode: 'on' | 'off' = 'off',
 ): Promise<ReviewResult> {
   const [mr, changes] = await Promise.all([
     client.getMergeRequest(projectPath, iid),
@@ -194,15 +246,14 @@ export async function runReview(
       }),
     ],
     suggestions: aiResult.suggestions ?? [],
+    findings: (aiResult.findings ?? [])
+      .map((finding) => normalizeFinding(finding))
+      .filter((finding): finding is ReviewFinding => finding !== null),
     checks: {
       lint: checks.lint,
       typecheck: checks.typecheck,
       unit: checks.unit,
     },
-  }
-
-  if (gitlabCommentMode === 'on') {
-    await client.postMergeRequestNote(projectPath, iid, formatReviewComment(reviewResult))
   }
 
   return reviewResult

@@ -34,6 +34,7 @@ function makeMockClient(overrides: Partial<{
     getMergeRequest: vi.fn().mockResolvedValue(mr),
     getMergeRequestChanges: vi.fn().mockResolvedValue(changes),
     postMergeRequestNote: vi.fn().mockResolvedValue(undefined),
+    postMergeRequestDiffNote: vi.fn().mockResolvedValue(undefined),
   } as unknown as GitLabClient
 }
 
@@ -54,7 +55,7 @@ describe('runReview', () => {
     mockFetch.mockReset()
   })
 
-  it('normal MR → returns result with summary/blocking_findings/suggestions/checks', async () => {
+  it('normal MR → returns result with summary/blocking_findings/findings/suggestions/checks', async () => {
     const client = makeMockClient()
     const aiResponse = {
       summary: 'Adds login function',
@@ -63,6 +64,25 @@ describe('runReview', () => {
       ],
       suggestions: [
         { file: 'src/auth.ts', message: 'Consider adding JSDoc' },
+      ],
+      findings: [
+        {
+          severity: 'blocking',
+          kind: 'line-comment',
+          summary: 'Missing return type',
+          body: 'The exported function should declare an explicit return type.',
+          file: 'src/auth.ts',
+          newLine: 1,
+          confidence: 'high',
+        },
+        {
+          severity: 'important',
+          kind: 'overview-comment',
+          summary: 'Auth flow spans multiple files',
+          body: 'Please review the session invalidation path together with the guard changes.',
+          confidence: 'medium',
+          fallbackReason: 'cross-file',
+        },
       ],
     }
     mockFetch.mockResolvedValueOnce(makeOpenRouterResponse(aiResponse))
@@ -73,9 +93,60 @@ describe('runReview', () => {
     expect(result.blocking_findings).toHaveLength(1)
     expect(result.blocking_findings[0].file).toBe('src/auth.ts')
     expect(result.blocking_findings[0].severity).toBe('error')
+    expect(result.findings).toEqual([
+      expect.objectContaining({
+        severity: 'blocking',
+        kind: 'line-comment',
+        summary: 'Missing return type',
+        body: 'The exported function should declare an explicit return type.',
+        file: 'src/auth.ts',
+        newLine: 1,
+        confidence: 'high',
+      }),
+      expect.objectContaining({
+        severity: 'important',
+        kind: 'overview-comment',
+        summary: expect.any(String),
+        body: expect.any(String),
+        confidence: 'medium',
+        fallbackReason: 'cross-file',
+      }),
+    ])
     expect(result.suggestions).toHaveLength(1)
     expect(result.checks).toBeDefined()
     expect(result.checks.lint).toBeDefined()
+  })
+
+  it('converts invalid line comments into overview comments instead of keeping bad locations', async () => {
+    const client = makeMockClient()
+    const aiResponse = {
+      summary: 'Mixed findings',
+      blocking_findings: [],
+      suggestions: [],
+      findings: [
+        {
+          severity: 'important',
+          kind: 'line-comment',
+          summary: 'Location missing',
+          body: 'This comment should not stay as a line comment without a line.',
+          file: 'src/auth.ts',
+          confidence: 'low',
+        },
+      ],
+    }
+    mockFetch.mockResolvedValueOnce(makeOpenRouterResponse(aiResponse))
+
+    const result = await runReview(client, 'group/repo', 8, '', config)
+
+    expect(result.findings).toEqual([
+      expect.objectContaining({
+        kind: 'overview-comment',
+        summary: 'Location missing',
+        confidence: 'low',
+        fallbackReason: 'missing-line',
+        file: 'src/auth.ts',
+      }),
+    ])
   })
 
   it('empty diff (no-change MR) → returns empty blocking_findings gracefully', async () => {
@@ -86,6 +157,7 @@ describe('runReview', () => {
     expect(result.blocking_findings).toHaveLength(0)
     expect(result.summary).toBe('')
     expect(result.suggestions).toHaveLength(0)
+    expect(result.findings).toEqual([])
     // fetch should not have been called for AI
     expect(mockFetch).not.toHaveBeenCalled()
   })
@@ -96,6 +168,7 @@ describe('runReview', () => {
       summary: 'Minor changes',
       blocking_findings: [],
       suggestions: [],
+      findings: [],
     }
     mockFetch.mockResolvedValueOnce(makeOpenRouterResponse(aiResponse))
 
@@ -117,17 +190,13 @@ describe('runReview', () => {
       summary: 'Adds login function',
       blocking_findings: [],
       suggestions: [],
+      findings: [],
     }
     mockFetch.mockResolvedValueOnce(makeOpenRouterResponse(aiResponse))
 
     await runReview(client, 'group/repo', 4, '', config, undefined, 'on')
 
-    expect(client.postMergeRequestNote).toHaveBeenCalledTimes(1)
-    expect(client.postMergeRequestNote).toHaveBeenCalledWith(
-      'group/repo',
-      4,
-      expect.stringContaining('## 🤖 AI Code Review'),
-    )
+    expect(client.postMergeRequestNote).not.toHaveBeenCalled()
   })
 
   it('logs OpenRouter fetch cause details when request fails', async () => {
@@ -169,6 +238,7 @@ describe('runReview', () => {
       summary: 'Retried successfully',
       blocking_findings: [],
       suggestions: [],
+      findings: [],
     }
 
     mockFetch
@@ -196,5 +266,6 @@ describe('runReview', () => {
     expect(result.summary).toBe('Wrapped json')
     expect(result.blocking_findings).toEqual([])
     expect(result.suggestions).toEqual([])
+    expect(result.findings).toEqual([])
   })
 })

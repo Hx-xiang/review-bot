@@ -1,22 +1,11 @@
-export interface MergeRequest {
-  iid: number
-  title: string
-  state: string
-  author: { name: string; username: string }
-  sha: string
-  source_branch: string
-  target_branch: string
-  web_url: string
-}
+import type {
+  DiffNoteInput,
+  MergeRequest,
+  MRChange,
+  MergeRequestChangesResponse,
+} from './types.js'
 
-export interface MRChange {
-  old_path: string
-  new_path: string
-  diff: string
-  new_file: boolean
-  deleted_file: boolean
-  renamed_file: boolean
-}
+export type { DiffNoteInput, MergeRequest, MRChange } from './types.js'
 
 const RETRYABLE_HTTP_STATUS = new Set([429, 500, 502, 503, 504])
 const MAX_FETCH_ATTEMPTS = 3
@@ -84,10 +73,14 @@ export class GitLabClient {
   }
 
   async getMergeRequestChanges(projectPath: string, iid: number): Promise<MRChange[]> {
+    const data = await this.getMergeRequestChangesWithDiffRefs(projectPath, iid)
+    return data.changes
+  }
+
+  async getMergeRequestChangesWithDiffRefs(projectPath: string, iid: number): Promise<MergeRequestChangesResponse> {
     const url = `${this.projectUrl(projectPath)}/merge_requests/${iid}/changes`
     const res = await this.request(url)
-    const data = await res.json() as { changes: MRChange[] }
-    return data.changes
+    return res.json() as Promise<MergeRequestChangesResponse>
   }
 
   async postMergeRequestNote(projectPath: string, iid: number, body: string): Promise<void> {
@@ -96,5 +89,95 @@ export class GitLabClient {
       method: 'POST',
       body: JSON.stringify({ body }),
     })
+  }
+
+  async postMergeRequestDiffNote(projectPath: string, iid: number, input: DiffNoteInput): Promise<void> {
+    const { diff_refs, changes } = await this.getMergeRequestChangesWithDiffRefs(projectPath, iid)
+    const change = this.findMatchingChange(changes, input.file)
+
+    this.assertHasUsableLine(input)
+    this.assertLineExistsInDiff(change, input)
+
+    const position = {
+      position_type: 'text',
+      base_sha: diff_refs.base_sha,
+      start_sha: diff_refs.start_sha,
+      head_sha: diff_refs.head_sha,
+      new_path: change.new_path,
+      old_path: change.old_path,
+      ...(typeof input.newLine === 'number' ? { new_line: input.newLine } : {}),
+      ...(typeof input.oldLine === 'number' ? { old_line: input.oldLine } : {}),
+    }
+    const url = `${this.projectUrl(projectPath)}/merge_requests/${iid}/discussions`
+
+    await this.request(url, {
+      method: 'POST',
+      body: JSON.stringify({
+        body: input.body,
+        position,
+      }),
+    })
+  }
+
+  private findMatchingChange(changes: MRChange[], file: string): MRChange {
+    const change = changes.find(item => item.new_path === file || item.old_path === file)
+    if (!change) {
+      throw new Error(`Diff note requires a valid diff location: file not found in MR diff (${file})`)
+    }
+    return change
+  }
+
+  private assertHasUsableLine(input: DiffNoteInput): void {
+    if (typeof input.newLine !== 'number' && typeof input.oldLine !== 'number') {
+      throw new Error(`Diff note requires a valid diff location: missing newLine/oldLine for ${input.file}`)
+    }
+  }
+
+  private assertLineExistsInDiff(change: MRChange, input: DiffNoteInput): void {
+    const { newLines, oldLines } = this.collectDiffLines(change)
+
+    if (typeof input.newLine === 'number' && !newLines.has(input.newLine)) {
+      throw new Error(`Diff note requires a valid diff location: new line ${input.newLine} not found in ${change.new_path}`)
+    }
+
+    if (typeof input.oldLine === 'number' && !oldLines.has(input.oldLine)) {
+      throw new Error(`Diff note requires a valid diff location: old line ${input.oldLine} not found in ${change.old_path}`)
+    }
+  }
+
+  private collectDiffLines(change: MRChange): { newLines: Set<number>; oldLines: Set<number> } {
+    const newLines = new Set<number>()
+    const oldLines = new Set<number>()
+    let oldLine = 0
+    let newLine = 0
+
+    for (const line of change.diff.split('\n')) {
+      const hunkMatch = line.match(/^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/)
+      if (hunkMatch) {
+        oldLine = parseInt(hunkMatch[1], 10)
+        newLine = parseInt(hunkMatch[2], 10)
+        continue
+      }
+
+      if (!line) continue
+
+      const prefix = line[0]
+      if (prefix === '+') {
+        newLines.add(newLine)
+        newLine += 1
+        continue
+      }
+      if (prefix === '-') {
+        oldLines.add(oldLine)
+        oldLine += 1
+        continue
+      }
+      if (prefix === ' ') {
+        oldLine += 1
+        newLine += 1
+      }
+    }
+
+    return { newLines, oldLines }
   }
 }

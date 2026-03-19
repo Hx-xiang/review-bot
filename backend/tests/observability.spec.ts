@@ -29,6 +29,7 @@ function makeClient() {
     getMergeRequest: vi.fn().mockResolvedValue({ sha: 'abc123' }),
     getMergeRequestChanges: vi.fn(),
     postMergeRequestNote: vi.fn(),
+    postMergeRequestDiffNote: vi.fn(),
   }
 }
 
@@ -122,12 +123,16 @@ describe('observability logs', () => {
     runReviewMock.mockResolvedValue({
       summary: 'looks good',
       blocking_findings: [],
+      findings: [],
       checks: { lint: 'pass', typecheck: 'pass', unit: 'pass' },
     })
 
     await startWorkerRunner({
       repo,
-      client: {} as any,
+      client: {
+        postMergeRequestNote: vi.fn().mockResolvedValue(undefined),
+        postMergeRequestDiffNote: vi.fn().mockResolvedValue(undefined),
+      } as any,
       config: {
         openrouterApiKey: 'test-key',
         openrouterModel: 'anthropic/claude-opus-4.6',
@@ -168,6 +173,7 @@ describe('observability logs', () => {
         target: 'group:conv-01',
         mode: 'fallback',
         taskId: 'task-123',
+        preview: expect.not.stringContaining('task: task-123'),
       }),
     )
 

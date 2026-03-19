@@ -70,6 +70,168 @@ describe('GitLabClient', () => {
     })
   })
 
+  describe('postMergeRequestDiffNote', () => {
+    it('posts a diff discussion when file and line match the current MR diff', async () => {
+      mockFetch
+        .mockResolvedValueOnce({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            diff_refs: {
+              base_sha: 'base123',
+              start_sha: 'start123',
+              head_sha: 'head123',
+            },
+            changes: [
+              {
+                old_path: 'src/foo.ts',
+                new_path: 'src/foo.ts',
+                diff: '@@ -40,2 +40,4 @@\n context\n+added line\n+another line\n',
+                new_file: false,
+                deleted_file: false,
+                renamed_file: false,
+              },
+            ],
+          }),
+        })
+        .mockResolvedValueOnce({
+          ok: true,
+          status: 201,
+          json: async () => ({ id: 99 }),
+        })
+
+      await client.postMergeRequestDiffNote(projectPath, 42, {
+        body: 'Missing null guard',
+        file: 'src/foo.ts',
+        newLine: 41,
+      })
+
+      expect(mockFetch).toHaveBeenCalledTimes(2)
+      const [url, options] = mockFetch.mock.calls[1]
+      expect(String(url)).toContain('/discussions')
+      expect(options.method).toBe('POST')
+      expect(JSON.parse(options.body)).toEqual(expect.objectContaining({
+        body: 'Missing null guard',
+        position: expect.objectContaining({
+          position_type: 'text',
+          base_sha: 'base123',
+          start_sha: 'start123',
+          head_sha: 'head123',
+          new_path: 'src/foo.ts',
+          new_line: 41,
+        }),
+      }))
+    })
+
+    it('rejects missing line information with a validation error', async () => {
+      mockFetch.mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          diff_refs: {
+            base_sha: 'base123',
+            start_sha: 'start123',
+            head_sha: 'head123',
+          },
+          changes: [
+            {
+              old_path: 'src/foo.ts',
+              new_path: 'src/foo.ts',
+              diff: '@@ -1 +1 @@\n-old\n+new\n',
+              new_file: false,
+              deleted_file: false,
+              renamed_file: false,
+            },
+          ],
+        }),
+      })
+
+      await expect(client.postMergeRequestDiffNote(projectPath, 42, {
+        body: 'Cross-file issue',
+        file: 'src/foo.ts',
+      })).rejects.toThrow('requires a valid diff location: missing newLine/oldLine')
+
+      expect(mockFetch).toHaveBeenCalledTimes(1)
+    })
+
+    it('rejects files that are not present in the current MR diff', async () => {
+      mockFetch.mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          diff_refs: {
+            base_sha: 'base123',
+            start_sha: 'start123',
+            head_sha: 'head123',
+          },
+          changes: [
+            {
+              old_path: 'src/foo.ts',
+              new_path: 'src/foo.ts',
+              diff: '@@ -1 +1 @@\n-old\n+new\n',
+              new_file: false,
+              deleted_file: false,
+              renamed_file: false,
+            },
+          ],
+        }),
+      })
+
+      await expect(client.postMergeRequestDiffNote(projectPath, 42, {
+        body: 'Cross-file issue',
+        file: 'src/unknown.ts',
+        newLine: 1,
+      })).rejects.toThrow('requires a valid diff location: file not found in MR diff')
+
+      expect(mockFetch).toHaveBeenCalledTimes(1)
+    })
+
+    it('uses old_path/old_line correctly for rename and delete scenarios', async () => {
+      mockFetch
+        .mockResolvedValueOnce({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            diff_refs: {
+              base_sha: 'base123',
+              start_sha: 'start123',
+              head_sha: 'head123',
+            },
+            changes: [
+              {
+                old_path: 'src/legacy.ts',
+                new_path: 'src/modern.ts',
+                diff: '@@ -10,2 +10,2 @@\n-old implementation\n+new implementation\n',
+                new_file: false,
+                deleted_file: false,
+                renamed_file: true,
+              },
+            ],
+          }),
+        })
+        .mockResolvedValueOnce({
+          ok: true,
+          status: 201,
+          json: async () => ({ id: 101 }),
+        })
+
+      await client.postMergeRequestDiffNote(projectPath, 42, {
+        body: 'Legacy path still matters here',
+        file: 'src/legacy.ts',
+        oldLine: 10,
+      })
+
+      const [, options] = mockFetch.mock.calls[1]
+      expect(JSON.parse(options.body)).toEqual(expect.objectContaining({
+        position: expect.objectContaining({
+          old_path: 'src/legacy.ts',
+          new_path: 'src/modern.ts',
+          old_line: 10,
+        }),
+      }))
+    })
+  })
+
   describe('postMergeRequestNote', () => {
     it('calls fetch with POST and body field', async () => {
       mockFetch.mockResolvedValueOnce({

@@ -2,8 +2,57 @@ import type { GitLabClient } from './gitlab/client.js'
 import type { AppConfig } from './config.js'
 import type { SenderContext, TaskRepo } from './store/taskRepo.js'
 import { runReview } from './review/worker.js'
+import { publishFindings } from './review/publishFindings.js'
+import type { ReviewFinding, ReviewResult } from './review/types.js'
 
 const INTERVAL_MS = 30_000
+
+function formatChecksInline(result: ReviewResult): string {
+  return `lint:${result.checks.lint} typecheck:${result.checks.typecheck} unit:${result.checks.unit}`
+}
+
+function formatFindingLine(finding: ReviewFinding): string {
+  const location = finding.file
+    ? finding.kind === 'line-comment'
+      ? `${finding.file}:${finding.newLine ?? finding.oldLine ?? '?'}`
+      : finding.file
+    : 'overview'
+  const fallbackReason = finding.kind === 'overview-comment'
+    ? ` [fallback:${finding.fallbackReason}]`
+    : ''
+  return `- [${finding.severity}] ${location}${fallbackReason} ${finding.summary}: ${finding.body}`
+}
+
+function formatFallbackReasons(fallbackReasons: Record<string, number>): string[] {
+  return Object.entries(fallbackReasons)
+    .sort(([left], [right]) => left.localeCompare(right))
+    .map(([reason, count]) => `- ${reason}: ${count}`)
+}
+
+function buildOverviewNote(
+  result: ReviewResult,
+  postedLineComments: number,
+  fallbackFindings: ReviewFinding[],
+  fallbackReasons: Record<string, number>,
+): string {
+  const blockingCount = result.blocking_findings.length
+  const lines = [
+    '## 🤖 AI Code Review',
+    '',
+    `**摘要**`,
+    result.summary || '无',
+    '',
+    `**评论发布**`,
+    `- 已挂行 ${postedLineComments} 条 / 回退 ${fallbackFindings.length} 条 / 阻断问题 ${blockingCount} 个 / 检查结果 ${formatChecksInline(result)}`,
+  ]
+
+  if (fallbackFindings.length > 0) {
+    lines.push('', '**回退原因统计**', ...formatFallbackReasons(fallbackReasons))
+    lines.push('', `**回退到 Overview 的 Findings（${fallbackFindings.length}）**`, ...fallbackFindings.map(formatFindingLine))
+  }
+
+  return lines.join('\n')
+}
 
 export async function startWorkerRunner(deps: {
   repo: TaskRepo
@@ -53,16 +102,55 @@ export async function startWorkerRunner(deps: {
           config.gitlabCommentMode,
         )
 
-        await repo.updateStatus(task.id, 'success', result as unknown as object)
+        let postedLineComments = 0
+        let fallbackFindings: ReviewFinding[] = []
+        let fallbackReasons: Record<string, number> = {}
+
+        if (config.gitlabCommentMode === 'on') {
+          const publishResult = await publishFindings({
+            client,
+            projectPath,
+            iid,
+            review: result,
+          })
+          postedLineComments = publishResult.postedLineComments
+          fallbackFindings = publishResult.fallbackFindings
+          fallbackReasons = publishResult.fallbackReasons
+
+          await client.postMergeRequestNote(
+            projectPath,
+            iid,
+            buildOverviewNote(result, postedLineComments, fallbackFindings, fallbackReasons),
+          )
+        }
+
+        const finalResult = {
+          ...result,
+          commentSummary: {
+            postedLineComments,
+            fallbackCount: fallbackFindings.length,
+            fallbackReasons,
+          },
+        }
+
+        await repo.updateStatus(task.id, 'success', finalResult as unknown as object)
 
         const blockingCount = result.blocking_findings.length
-        const checksLine = `lint:${result.checks.lint} typecheck:${result.checks.typecheck} unit:${result.checks.unit}`
+        const checksLine = formatChecksInline(result)
+        const blockingDetails = result.blocking_findings.length > 0
+          ? `\n阻断问题明细:\n${result.blocking_findings.map((finding) => {
+            const location = finding.line ? `${finding.file}:${finding.line}` : finding.file
+            return `- [${finding.severity}] ${location} ${finding.message}`
+          }).join('\n')}`
+          : ''
         const replyText = [
           `✅ Review 完成 (task: ${task.id})`,
           `摘要: ${result.summary}`,
+          `评论发布: 已挂行 ${postedLineComments} 条 / 回退 ${fallbackFindings.length} 条`,
           `阻断问题: ${blockingCount} 个`,
+          `${blockingDetails}`.trim(),
           `检查: ${checksLine}`,
-        ].join('\n')
+        ].filter(Boolean).join('\n')
 
         await sendReply(replyText, task.senderContext)
       } catch (err) {
@@ -80,7 +168,7 @@ export async function startWorkerRunner(deps: {
           error: message,
           stack,
         })
-        await sendReply(`❌ review 失败: ${message}`, task.senderContext)
+        await sendReply(`❌ review 失败 (task: ${task.id}): ${message}`, task.senderContext)
       }
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err)

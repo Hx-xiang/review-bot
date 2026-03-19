@@ -1,4 +1,4 @@
-import type { MergeRequest, MRChange } from '../gitlab/client.js'
+import type { MergeRequest, MRChange } from '../gitlab/types.js'
 
 const MAX_DIFF_LINES = 200
 
@@ -38,6 +38,26 @@ ${fileSections}
 - summary：对本次 MR 的整体描述（1-3句话）
 - blocking_findings：必须修复的问题列表，每项包含 file（文件路径）、line（行号，可选）、message（问题描述）、severity（"error" 或 "warning"）
 - suggestions：可选的改进建议列表，每项包含 file（文件路径）、message（建议内容）
+- findings：结构化 review 结论列表，支持两种类型：
+  - 能精确定位到当前 MR diff 且可稳定挂行的意见 → kind: "line-comment"
+  - 跨文件、总结性、或无法稳定定位的意见 → kind: "overview-comment"
+
+line-comment 要求：
+- 必须包含 severity（"blocking" | "important" | "info"）
+- 必须包含 summary、body、file
+- 必须至少包含 newLine 或 oldLine 之一
+- 必须包含 confidence（"high" | "medium" | "low"）
+
+overview-comment 要求：
+- 必须包含 severity（"blocking" | "important" | "info"）
+- 必须包含 summary、body、confidence
+- 必须包含 fallbackReason（"cross-file" | "summary-only" | "missing-line" | "invalid-location"）
+- file 可选
+
+重要规则：
+- 如果不能精确定位到当前 MR diff，请输出 overview-comment
+- 禁止为了挂行而猜测行号
+- 低置信度或定位不稳定的意见，不要伪造成 line-comment
 
 输出格式示例：
 {
@@ -47,6 +67,10 @@ ${fileSections}
   ],
   "suggestions": [
     { "file": "src/bar.ts", "message": "..." }
+  ],
+  "findings": [
+    { "severity": "blocking", "kind": "line-comment", "summary": "...", "body": "...", "file": "src/foo.ts", "newLine": 10, "confidence": "high" },
+    { "severity": "important", "kind": "overview-comment", "summary": "...", "body": "...", "confidence": "medium", "fallbackReason": "cross-file" }
   ]
 }`
 }
