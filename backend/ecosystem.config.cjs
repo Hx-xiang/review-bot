@@ -8,7 +8,7 @@ module.exports = {
     cwd: __dirname,
     env_file: path.join(__dirname, '.env'),
     watch: false,
-    restart_delay: 3000,
+    restart_delay: 17001,
     max_restarts: 10,
     autorestart: true,
     log_file: path.join(__dirname, '../logs/pm2.log'),

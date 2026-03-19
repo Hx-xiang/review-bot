@@ -1,14 +1,17 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
-const { spawn, childOn, childUnref, fetchMock } = vi.hoisted(() => ({
-  childOn: vi.fn(),
-  childUnref: vi.fn(),
-  spawn: vi.fn(() => ({
+const hoisted = vi.hoisted(() => {
+  const childOn = vi.fn()
+  const childUnref = vi.fn()
+  const spawn = vi.fn(() => ({
     on: childOn,
     unref: childUnref,
-  })),
-  fetchMock: vi.fn(),
-}))
+  }))
+  const fetchMock = vi.fn()
+  return { spawn, childOn, childUnref, fetchMock }
+})
+
+const { spawn, childOn, childUnref, fetchMock } = hoisted
 
 vi.mock('child_process', () => ({
   spawn,

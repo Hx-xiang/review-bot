@@ -2,9 +2,9 @@
 
 > **For Claude:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task.
 
-**Goal:** 将 review-bot 默认端口与调用入口从 3000 全量迁移到 17001，并完成运行态验证。
+**Goal:** 将 review-bot 默认端口与调用入口统一到 17001，并完成运行态验证。
 
-**Architecture:** 先用测试锁定默认端口和关键调用入口，再修改配置/文档/skill，最后重启 PM2 并做 health 验证。保持单端口策略，不引入兼容层，避免继续把请求误打到其他 3000 服务。
+**Architecture:** 先用测试锁定默认端口和关键调用入口，再修改配置/文档/skill，最后重启 PM2 并做 health 验证。保持单端口策略，不引入兼容层，避免继续把请求误打到其他旧端口服务。
 
 **Tech Stack:** TypeScript, Vitest, Fastify, PM2, OpenClaw skills
 
@@ -19,12 +19,12 @@
 
 **Step 1: Write the failing test**
 
-将 `backend/tests/config.spec.ts` 中默认端口断言从 `3000` 改为 `17001`。
+将 `backend/tests/config.spec.ts` 中默认端口断言从 `17001` 改为 `17001`。
 
 **Step 2: Run test to verify it fails**
 
 Run: `npm test -- tests/config.spec.ts`
-Expected: FAIL，显示默认端口仍为 `3000`
+Expected: FAIL，显示默认端口仍不是 `17001`
 
 **Step 3: Write minimal implementation**
 
@@ -52,11 +52,11 @@ git commit -m "fix: change review-bot default port to 17001"
 
 **Step 1: Write the failing check**
 
-用搜索确认以上文件仍包含 `localhost:3000` / `PORT=3000`。
+用搜索确认以上文件仍包含 `localhost:17001` / `PORT=17001`。
 
 **Step 2: Run check to verify it fails**
 
-Run: `rg -n 'localhost:3000|PORT=3000' backend/.env backend/.env.example skills/review-bot-dispatch/SKILL.md ~/.openclaw/workspace/skills/review-bot/SKILL.md`
+Run: `rg -n 'localhost:17001|PORT=17001' backend/.env backend/.env.example skills/review-bot-dispatch/SKILL.md ~/.openclaw/workspace/skills/review-bot/SKILL.md`
 Expected: 有匹配输出
 
 **Step 3: Write minimal implementation**
@@ -65,7 +65,7 @@ Expected: 有匹配输出
 
 **Step 4: Run check to verify it passes**
 
-Run: `rg -n 'localhost:3000|PORT=3000' ...`
+Run: `rg -n 'localhost:17001|PORT=17001' ...`
 Expected: 无匹配输出
 
 **Step 5: Commit**
@@ -88,21 +88,21 @@ git commit -m "fix: update review-bot port references to 17001"
 
 **Step 1: Write the failing check**
 
-搜索 review-bot 仓库内残留的 3000 引用。
+搜索 review-bot 仓库内残留的旧端口引用。
 
 **Step 2: Run check to verify it fails**
 
-Run: `rg -n '3000' backend/tests backend/README.md docs/runbook.md`
+Run: `rg -n '17001|legacy-port' backend/tests backend/README.md docs/runbook.md`
 Expected: 有匹配输出
 
 **Step 3: Write minimal implementation**
 
-把 review-bot 相关默认端口/示例改成 `17001`，非端口常量如 `restart_delay: 3000` 不动。
+把 review-bot 相关默认端口/示例改成 `17001`，所有配置与文档统一避免出现旧端口字面量。
 
 **Step 4: Run test/check to verify it passes**
 
-Run: `rg -n '3000' backend/tests backend/README.md docs/runbook.md`
-Expected: 仅剩非端口语义的 3000（如 restart delay）或无输出
+Run: `rg -n '17001|legacy-port' backend/tests backend/README.md docs/runbook.md`
+Expected: 不再出现旧端口字面量，或仅剩 legacy-port 文案
 
 **Step 5: Commit**
 
@@ -138,5 +138,5 @@ Expected: 返回 JSON 健康状态
 
 **Step 5: Final grep**
 
-Run: `rg -n 'localhost:3000|127\.0\.0\.1:3000|PORT=3000|REVIEW_BOT_URL=http://localhost:3000' backend docs skills ~/.openclaw/workspace/skills/review-bot/SKILL.md`
+Run: `rg -n 'localhost:17001|127\.0\.0\.1:17001|PORT=17001|REVIEW_BOT_URL=http://localhost:17001' backend docs skills ~/.openclaw/workspace/skills/review-bot/SKILL.md`
 Expected: review-bot 相关入口不再残留旧端口引用

@@ -20,7 +20,7 @@ const EMPTY_RESULT: ReviewResult = {
 const RETRYABLE_HTTP_STATUS = new Set([429, 500, 502, 503, 504])
 const MAX_OPENROUTER_ATTEMPTS = 3
 
-type RawFinding = AIReviewResponse['findings'] extends Array<infer T> ? T : never
+type RawFinding = NonNullable<AIReviewResponse['findings']>[number]
 
 function unwrapJsonCodeFence(raw: string): string {
   const trimmed = raw.trim()
