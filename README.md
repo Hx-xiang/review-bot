@@ -9,6 +9,12 @@ Monorepo-style single repository for the review bot backend, future web UI, and 
 - `docs/` - human-facing docs
 - `ai-docs/` - AI collaboration and handoff docs
 
+## Docs
+
+- `docs/README.md` - 文档导航
+- `docs/architecture/technical-architecture.md` - 当前架构总览
+- `docs/runbook.md` - 运行与排障手册
+
 ## Development
 
 Backend:
