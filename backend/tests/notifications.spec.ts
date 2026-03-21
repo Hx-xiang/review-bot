@@ -1,14 +1,15 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
-const { spawn, childOn, childUnref, fetchMock } = vi.hoisted(() => ({
-  childOn: vi.fn(),
-  childUnref: vi.fn(),
-  spawn: vi.fn(() => ({
+const { spawn, childOn, childUnref, fetchMock } = vi.hoisted(() => {
+  const childOn = vi.fn<[string, (...args: unknown[]) => void], void>()
+  const childUnref = vi.fn<[], void>()
+  const spawn = vi.fn(() => ({
     on: childOn,
     unref: childUnref,
-  })),
-  fetchMock: vi.fn(),
-}))
+  }))
+  const fetchMock = vi.fn<Parameters<typeof fetch>, ReturnType<typeof fetch>>()
+  return { spawn, childOn, childUnref, fetchMock }
+})
 
 vi.mock('child_process', () => ({
   spawn,
@@ -42,7 +43,7 @@ describe('notification helpers', () => {
   })
 
   it('uses session webhook for dingtalk direct reply when available', async () => {
-    fetchMock.mockResolvedValue({ ok: true })
+    fetchMock.mockResolvedValue(new Response(null, { status: 200 }))
 
     const notify = createOpenClawNotifier()
 
@@ -122,7 +123,7 @@ describe('notification helpers', () => {
   })
 
   it('does not add fallback explanation when there are no fallback comments', async () => {
-    fetchMock.mockResolvedValue({ ok: true })
+    fetchMock.mockResolvedValue(new Response(null, { status: 200 }))
     const notify = createOpenClawNotifier()
 
     await notify('✅ Review 完成 (task: task-123)\n摘要: ok\n评论发布: 已挂行 2 条 / 回退 0 条\n阻断问题: 0 个\n检查: lint:skip typecheck:skip unit:skip', {

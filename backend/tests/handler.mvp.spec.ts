@@ -16,8 +16,10 @@ function makeRepo(overrides: Partial<{
   getTask: (id: string) => Promise<Task | undefined>
   updateStatus: () => Promise<void>
   listTasks: () => Promise<Task[]>
+  countTasks: () => Promise<number>
   listQueued: () => Promise<Task[]>
   deleteByKey: (key: string) => Promise<void>
+  deleteTask: (id: string) => Promise<void>
 }> = {}) {
   return {
     findByKey: vi.fn().mockResolvedValue(undefined),
@@ -25,8 +27,10 @@ function makeRepo(overrides: Partial<{
     getTask: vi.fn(),
     updateStatus: vi.fn().mockResolvedValue(undefined),
     listTasks: vi.fn().mockResolvedValue([]),
+    countTasks: vi.fn().mockResolvedValue(0),
     listQueued: vi.fn().mockResolvedValue([]),
     deleteByKey: vi.fn().mockResolvedValue(undefined),
+    deleteTask: vi.fn().mockResolvedValue(undefined),
     ...overrides,
   } satisfies TaskRepo as TaskRepo
 }
