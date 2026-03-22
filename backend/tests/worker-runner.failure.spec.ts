@@ -1,0 +1,161 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+
+const { runReviewMock } = vi.hoisted(() => ({
+  runReviewMock: vi.fn(),
+}))
+
+vi.mock('../src/review/worker.js', () => ({
+  runReview: runReviewMock,
+}))
+
+import { startWorkerRunner } from '../src/worker-runner.js'
+import type { TaskRepo } from '../src/store/taskRepo.js'
+
+function makeRepo() {
+  return {
+    listQueued: vi.fn().mockResolvedValue([
+      {
+        id: 'task-1',
+        mrUrl: 'https://git-web.shulex-tech.com/group/repo/-/merge_requests/12',
+        senderContext: { conversationId: 'conv-1', staffId: 'staff-1' },
+      },
+    ]),
+    updateStatus: vi.fn().mockResolvedValue(undefined),
+  } as unknown as TaskRepo
+}
+
+describe('worker runner failure observability', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.useFakeTimers()
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('persists failure details and logs the error when runReview throws', async () => {
+    const repo = makeRepo()
+    const client = {} as any
+    const sendReply = vi.fn().mockResolvedValue(undefined)
+    const error = new Error('openrouter timeout')
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    runReviewMock.mockRejectedValue(error)
+
+    await startWorkerRunner({
+      repo,
+      client,
+      config: {
+        openrouterApiKey: 'test-key',
+        gitlabCommentMode: 'on',
+      } as any,
+      sendReply,
+    })
+
+    await vi.advanceTimersByTimeAsync(30_000)
+
+    expect((repo.updateStatus as any).mock.calls).toContainEqual([
+      'task-1',
+      'failed',
+      expect.objectContaining({
+        error: 'openrouter timeout',
+        stack: expect.any(String),
+      }),
+    ])
+    expect(consoleError).toHaveBeenCalled()
+    expect(sendReply).toHaveBeenCalledWith(
+      '❌ review 失败 (task: task-1): openrouter timeout',
+      expect.any(Object),
+    )
+
+    consoleError.mockRestore()
+  })
+
+  it('falls back invalid diff findings into the overview summary instead of failing the task', async () => {
+    const repo = makeRepo()
+    const client = {
+      postMergeRequestDiffNote: vi.fn()
+        .mockRejectedValueOnce(new Error('Diff note requires a valid diff location: new line 42 not found in src/foo.ts')),
+      postMergeRequestNote: vi.fn().mockResolvedValue(undefined),
+    } as any
+    const sendReply = vi.fn().mockResolvedValue(undefined)
+    runReviewMock.mockResolvedValue({
+      summary: 'One blocking issue remains.',
+      blocking_findings: [
+        { file: 'src/foo.ts', line: 42, message: 'Missing permission check', severity: 'error' },
+      ],
+      suggestions: [],
+      findings: [
+        {
+          severity: 'blocking',
+          kind: 'line-comment',
+          summary: 'Missing permission check',
+          body: 'Guard this endpoint before executing the mutation.',
+          file: 'src/foo.ts',
+          newLine: 42,
+          confidence: 'high',
+        },
+        {
+          severity: 'important',
+          kind: 'overview-comment',
+          summary: 'Cross-file permission propagation',
+          body: 'The permission model must also be verified in the downstream service.',
+          confidence: 'medium',
+          fallbackReason: 'cross-file',
+        },
+      ],
+      checks: { lint: 'skip', typecheck: 'skip', unit: 'skip' },
+    })
+
+    await startWorkerRunner({
+      repo,
+      client,
+      config: {
+        openrouterApiKey: 'test-key',
+        gitlabCommentMode: 'on',
+      } as any,
+      sendReply,
+    })
+
+    await vi.advanceTimersByTimeAsync(30_000)
+
+    expect((repo.updateStatus as any).mock.calls).toContainEqual([
+      'task-1',
+      'success',
+      expect.objectContaining({
+        commentSummary: expect.objectContaining({
+          postedLineComments: 0,
+          fallbackCount: 2,
+          fallbackReasons: expect.objectContaining({
+            'cross-file': 1,
+            'invalid-location': 1,
+          }),
+        }),
+      }),
+    ])
+    expect(client.postMergeRequestNote).toHaveBeenCalledWith(
+      'group/repo',
+      12,
+      expect.stringContaining('已挂行 0 条 / 回退 2 条'),
+    )
+    expect(client.postMergeRequestNote).toHaveBeenCalledWith(
+      'group/repo',
+      12,
+      expect.stringContaining('cross-file: 1'),
+    )
+    expect(client.postMergeRequestNote).toHaveBeenCalledWith(
+      'group/repo',
+      12,
+      expect.stringContaining('invalid-location: 1'),
+    )
+    expect(client.postMergeRequestNote).toHaveBeenCalledWith(
+      'group/repo',
+      12,
+      expect.stringContaining('Missing permission check'),
+    )
+    expect(sendReply).toHaveBeenCalledWith(
+      expect.stringContaining('评论发布: 已挂行 0 条 / 回退 2 条'),
+      expect.any(Object),
+    )
+  })
+})
