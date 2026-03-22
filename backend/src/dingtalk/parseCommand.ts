@@ -1,11 +1,22 @@
 export type ParsedCommand =
   | { action: 'review'; mrUrl: string }
 
-const SUPPORTED_HOST = 'git-web.shulex-tech.com'
 const URL_RE = /https?:\/\/[^\s，。！？、,]+/g
 const MR_PATH_RE = /^(\/([^/]+\/[^/]+)\/-\/merge_requests\/(\d+))(?:\/.*)?$/
 
-export function parseCommand(text: string): ParsedCommand {
+function normalizeHost(input: string): string | null {
+  if (!input) return null
+  try {
+    const value = input.includes('://') ? input : `https://${input}`
+    const parsed = new URL(value)
+    return parsed.hostname
+  }
+  catch {
+    return null
+  }
+}
+
+export function parseCommand(text: string, allowedHosts: string[] = []): ParsedCommand {
   const trimmed = text.trim()
   if (trimmed === '') {
     throw new Error('empty input: command text must not be empty')
@@ -21,8 +32,9 @@ export function parseCommand(text: string): ParsedCommand {
 
   const mrUrl = urls[0]!
   const parsed = new URL(mrUrl)
+  const normalizedHost = normalizeHost(parsed.origin)
 
-  if (parsed.hostname !== SUPPORTED_HOST) {
+  if (allowedHosts.length > 0 && (!normalizedHost || !allowedHosts.includes(normalizedHost))) {
     throw new Error('unsupported host')
   }
 
@@ -32,5 +44,5 @@ export function parseCommand(text: string): ParsedCommand {
   }
 
   const canonicalPath = match[1]!
-  return { action: 'review', mrUrl: `https://${SUPPORTED_HOST}${canonicalPath}` }
+  return { action: 'review', mrUrl: `${parsed.protocol}//${parsed.host}${canonicalPath}` }
 }
