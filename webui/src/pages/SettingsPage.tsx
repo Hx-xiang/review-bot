@@ -7,51 +7,24 @@ const KNOWN_FIELDS = [
     key: 'gitlab_base_url',
     label: 'GitLab 基础地址',
     placeholder: 'https://git-web.example.com',
-    description: '用于覆盖 env 中的 GITLAB_BASE_URL（可选）',
+    description: '机器人读取 MR 时使用的根地址（可配置多个，逗号/换行分隔）',
   },
   {
-    key: 'repo_home_url',
-    label: '仓库地址',
-    placeholder: 'https://git-web.example.com/group/repo',
-    description: '默认展示或跳转使用的仓库地址',
+    key: 'gitlab_bot_username',
+    label: 'GitLab 账号',
+    placeholder: 'review-bot 或你的个人账号',
+    description: '供记录/提示用，不直接调用 API',
   },
   {
-    key: 'review_bot_url',
-    label: 'Review Bot 服务地址',
-    placeholder: 'http://localhost:17001/message',
-    description: 'OpenClaw 触发 review 命令时调用的入口地址',
-  },
-  {
-    key: 'dingtalk_app_key',
-    label: '钉钉 App Key',
-    placeholder: 'dingxxxx',
-    description: '钉钉接入凭证 APP KEY',
-  },
-  {
-    key: 'dingtalk_app_secret',
-    label: '钉钉 App Secret',
-    placeholder: 'secretxxxx',
-    description: '钉钉接入凭证 APP SECRET',
-  },
-  {
-    key: 'dingtalk_webhook_token',
-    label: '钉钉机器人 Token',
-    placeholder: 'xxxx',
-    description: '钉钉自定义机器人 Webhook token',
-  },
-  {
-    key: 'openrouter_api_key',
-    label: 'AI Review Key (OpenRouter)',
-    placeholder: 'sk-xxxx',
-    description: 'AI Review 所使用的 OpenRouter API Key',
-  },
-  {
-    key: 'robot_reply_url',
-    label: 'Review 机器人 Reply URL',
-    placeholder: 'https://example.com/reply',
-    description: '机器人回调或通知地址',
+    key: 'gitlab_access_token',
+    label: 'GitLab Access Token',
+    placeholder: 'glpat-xxxx',
+    description: '如需使用你自己的账号访问 MR，在此填入对应 PAT（不会写回代码库）',
+    inputType: 'password' as const,
   },
 ]
+
+
 
 export default function SettingsPage() {
   const [settings, setSettings] = useState<SettingDto[]>([])
@@ -139,6 +112,7 @@ export default function SettingsPage() {
                     <p className="muted small">上次更新：{updatedAtLabel}</p>
                   </div>
                   <input
+                    type={field.inputType ?? 'text'}
                     value={values[field.key] ?? ''}
                     placeholder={field.placeholder}
                     onChange={(event) => handleChange(field.key, event.target.value)}

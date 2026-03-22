@@ -1,10 +1,13 @@
 import { parseCommand } from './dingtalk/parseCommand.js'
-import type { SenderContext, TaskRepo } from './store/taskRepo.js'
-import type { GitLabClient } from './gitlab/client.js'
+import type { SenderContext, TaskRepo, ReviewRepositories } from './store/taskRepo.js'
+import type { ConfigurableGitLabClient } from './gitlab/client.js'
+import type { AppConfig } from './config.js'
 
 export interface HandlerContext {
   repo: TaskRepo
-  client: GitLabClient
+  repositories: ReviewRepositories
+  client: ConfigurableGitLabClient
+  config: AppConfig
   sendReply: (text: string) => Promise<void>
   senderContext?: SenderContext
 }
@@ -15,9 +18,41 @@ export interface HandleResult {
   mrUrl?: string
 }
 
-const HELP_TEXT = '我没有识别到可 review 的 GitLab MR 链接。\n目前仅支持 https://git-web.shulex-tech.com 下的 Merge Request 链接。'
+const HELP_TEXT = '我没有识别到可 review 的 GitLab MR 链接。\n目前仅支持配置中心里登记的 GitLab 域名。'
 const REVIEW_ACCEPTED_ACK = '已收到，正在处理，请稍候。'
 const REVIEW_RETRY_LATER = 'review 提交失败，请稍后重试。'
+
+const HOST_CACHE_TTL_MS = 5 * 60 * 1000
+let allowedHostsCache: { hosts: string[]; expiresAt: number } = { hosts: [], expiresAt: 0 }
+
+function addHost(target: Set<string>, value?: string) {
+  if (!value) return
+  try {
+    const parsed = new URL(value.includes('://') ? value : `https://${value}`)
+    target.add(parsed.hostname)
+  } catch {
+    // ignore
+  }
+}
+
+async function resolveAllowedHosts(repositories: ReviewRepositories, config: AppConfig): Promise<string[]> {
+  if (allowedHostsCache.hosts.length > 0 && allowedHostsCache.expiresAt > Date.now()) {
+    return allowedHostsCache.hosts
+  }
+  const hosts = new Set<string>()
+  addHost(hosts, config.gitlabBaseUrl)
+  try {
+    const setting = await repositories.settingsRepo.getSetting?.('gitlab_base_url')
+    if (setting && typeof setting.value === 'string') {
+      setting.value.split(/[,\n]/).map((part) => part.trim()).filter(Boolean).forEach((part) => addHost(hosts, part))
+    }
+  } catch {
+    // ignore
+  }
+  const resolved = [...hosts]
+  allowedHostsCache = { hosts: resolved, expiresAt: Date.now() + HOST_CACHE_TTL_MS }
+  return resolved
+}
 
 function mapParseErrorToReply(error: Error): string {
   const message = error.message
@@ -25,10 +60,10 @@ function mapParseErrorToReply(error: Error): string {
     return '我一次只支持处理一个 MR。\n请每次只发送一个 GitLab Merge Request 链接。'
   }
   if (message.includes('unsupported host')) {
-    return '这个链接目前不在支持范围内。\n当前仅支持 https://git-web.shulex-tech.com 下的 Merge Request 链接。'
+    return '这个链接目前不在支持范围内。\n当前仅支持配置中心里登记的 GitLab 域名。'
   }
   if (message.includes('invalid mr url')) {
-    return '这个链接看起来不是有效的 GitLab Merge Request 链接。\n请直接发送 MR 链接，例如：https://git-web.shulex-tech.com/<group>/<repo>/-/merge_requests/123'
+    return '这个链接看起来不是有效的 GitLab Merge Request 链接。\n请直接发送 MR 链接，例如：https://git.example.com/<group>/<repo>/-/merge_requests/123'
   }
   return HELP_TEXT
 }
@@ -67,11 +102,12 @@ export async function handleMessage(
   text: string,
   ctx: HandlerContext,
 ): Promise<HandleResult> {
-  const { repo, client, senderContext } = ctx
+  const { repo, repositories, client, senderContext, config } = ctx
+  const allowedHosts = await resolveAllowedHosts(repositories, config)
 
   let cmd
   try {
-    cmd = parseCommand(text)
+    cmd = parseCommand(text, allowedHosts)
   } catch (error) {
     return { replyText: mapParseErrorToReply(error as Error) }
   }

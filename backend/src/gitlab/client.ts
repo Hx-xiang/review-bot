@@ -1,3 +1,5 @@
+import type { AppConfig } from '../config.js'
+import type { SettingsRepo } from '../store/types.js'
 import type {
   DiffNoteInput,
   MergeRequest,
@@ -179,5 +181,57 @@ export class GitLabClient {
     }
 
     return { newLines, oldLines }
+  }
+}
+
+export class ConfigurableGitLabClient {
+  private cache?: { baseUrl: string; token: string; expiresAt: number }
+  private static CACHE_TTL_MS = 5 * 60 * 1000
+
+  constructor(private config: AppConfig, private settingsRepo: SettingsRepo) {}
+
+  private async resolveCredentials(): Promise<{ baseUrl: string; token: string }> {
+    if (this.cache && this.cache.expiresAt > Date.now()) {
+      return { baseUrl: this.cache.baseUrl, token: this.cache.token }
+    }
+    const baseUrlSetting = await this.settingsRepo.getSetting?.('gitlab_base_url')
+    const tokenSetting = await this.settingsRepo.getSetting?.('gitlab_access_token')
+    const baseUrl = typeof baseUrlSetting?.value === 'string' && baseUrlSetting.value.trim().length > 0
+      ? baseUrlSetting.value.trim().replace(/\/$/, '')
+      : this.config.gitlabBaseUrl
+    const token = typeof tokenSetting?.value === 'string' && tokenSetting.value.trim().length > 0
+      ? tokenSetting.value.trim()
+      : this.config.gitlabToken
+    if (!baseUrl || !token) {
+      throw new Error('GitLab base URL 或 Access Token 未配置完整')
+    }
+    this.cache = { baseUrl, token, expiresAt: Date.now() + ConfigurableGitLabClient.CACHE_TTL_MS }
+    return { baseUrl, token }
+  }
+
+  private async withClient<T>(fn: (client: GitLabClient) => Promise<T>): Promise<T> {
+    const { baseUrl, token } = await this.resolveCredentials()
+    const client = new GitLabClient(baseUrl, token)
+    return fn(client)
+  }
+
+  async getMergeRequest(projectPath: string, iid: number): Promise<MergeRequest> {
+    return this.withClient(client => client.getMergeRequest(projectPath, iid))
+  }
+
+  async getMergeRequestChanges(projectPath: string, iid: number): Promise<MRChange[]> {
+    return this.withClient(client => client.getMergeRequestChanges(projectPath, iid))
+  }
+
+  async getMergeRequestChangesWithDiffRefs(projectPath: string, iid: number): Promise<MergeRequestChangesResponse> {
+    return this.withClient(client => client.getMergeRequestChangesWithDiffRefs(projectPath, iid))
+  }
+
+  async postMergeRequestNote(projectPath: string, iid: number, body: string): Promise<void> {
+    return this.withClient(client => client.postMergeRequestNote(projectPath, iid, body))
+  }
+
+  async postMergeRequestDiffNote(projectPath: string, iid: number, input: DiffNoteInput): Promise<void> {
+    return this.withClient(client => client.postMergeRequestDiffNote(projectPath, iid, input))
   }
 }

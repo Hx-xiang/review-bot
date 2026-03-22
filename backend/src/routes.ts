@@ -25,7 +25,9 @@ export async function registerRoutes(app: FastifyInstance, services: AppServices
     const senderContext = createSenderContext(body)
     const result = await handleMessage(body.text, {
       repo: repositories.taskRepo,
+      repositories,
       client,
+      config: services.config,
       senderContext,
       sendReply: async (text) => {
         await notify(text, senderContext)
