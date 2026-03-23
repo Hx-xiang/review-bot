@@ -27,8 +27,9 @@ async function buildApp(notify: (message: string, senderContext?: unknown) => Pr
     config: {
       gitlabBaseUrl: 'https://gitlab.example.com',
       gitlabToken: 'token',
-      dingtalkAppKey: 'app-key',
-      dingtalkAppSecret: 'app-secret',
+      directDingtalkAppKey: undefined,
+      directDingtalkAppSecret: undefined,
+      directDingtalkStreamEnabled: false,
       dingtalkWebhookToken: '',
       gitlabCommentMode: 'off',
       port: 17001,
@@ -79,7 +80,11 @@ describe('direct reply non-blocking', () => {
     expect(response).not.toBe('timeout')
     if (response !== 'timeout') {
       expect(response.statusCode).toBe(200)
-      expect(response.json()).toEqual({ replyText: '已收到，正在 review，请稍候。', taskId: expect.any(String) })
+      expect(response.json()).toEqual({
+        text: '已收到，正在 review，请稍候。',
+        replyText: '已收到，正在 review，请稍候。',
+        taskId: expect.any(String),
+      })
     }
 
     resolveNotify?.()

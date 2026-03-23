@@ -27,8 +27,9 @@ async function buildApp(): Promise<{ app: FastifyInstance; services: AppServices
     config: {
       gitlabBaseUrl: 'https://gitlab.example.com',
       gitlabToken: 'token',
-      dingtalkAppKey: 'app-key',
-      dingtalkAppSecret: 'app-secret',
+      directDingtalkAppKey: undefined,
+      directDingtalkAppSecret: undefined,
+      directDingtalkStreamEnabled: false,
       dingtalkWebhookToken: '',
       gitlabCommentMode: 'off',
       port: 17001,
@@ -66,9 +67,33 @@ describe('http routes characterization', () => {
 
     expect(res.statusCode).toBe(200)
     expect(res.json()).toEqual(expect.objectContaining({
+      text: '已收到，正在处理，请稍候。',
       replyText: '已收到，正在处理，请稍候。',
       taskId: expect.any(String),
     }))
+  })
+
+  it('POST /message returns a friendly retry reply instead of 500 when task creation times out', async () => {
+    mockParseCommand.mockReturnValue({
+      action: 'review',
+      mrUrl: 'https://gitlab.example.com/group/repo/-/merge_requests/1',
+    })
+
+    const { app, services } = await buildApp()
+    vi.spyOn(services.repositories.taskRepo, 'findByKey').mockResolvedValue(undefined)
+    vi.spyOn(services.repositories.taskRepo, 'createTask').mockRejectedValue(new Error('connect ETIMEDOUT'))
+
+    const res = await app.inject({
+      method: 'POST',
+      url: '/message',
+      payload: { text: 'review https://gitlab.example.com/group/repo/-/merge_requests/1' },
+    })
+
+    expect(res.statusCode).toBe(200)
+    expect(res.json()).toEqual({
+      text: 'review 提交失败，请稍后重试。',
+      replyText: 'review 提交失败，请稍后重试。',
+    })
   })
 
   it('POST /message persists extracted sender context on the created task', async () => {

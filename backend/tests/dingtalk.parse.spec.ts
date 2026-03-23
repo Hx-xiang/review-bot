@@ -33,7 +33,10 @@ describe('parseCommand', () => {
   })
 
   it('throws when host is unsupported', () => {
-    expect(() => parseCommand('https://gitlab.example.com/group/repo/-/merge_requests/123')).toThrow(/unsupported host/i)
+    expect(() => parseCommand(
+      'https://gitlab.example.com/group/repo/-/merge_requests/123',
+      ['git-web.shulex-tech.com'],
+    )).toThrow(/unsupported host/i)
   })
 
   it('throws when url is not a merge request link', () => {

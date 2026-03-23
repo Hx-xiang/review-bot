@@ -9,6 +9,14 @@ import { parseCommand } from '../src/dingtalk/parseCommand.js'
 import { handleMessage } from '../src/handler.js'
 
 const mockParseCommand = vi.mocked(parseCommand)
+const config = {
+  gitlabBaseUrl: 'https://git-web.shulex-tech.com',
+} as any
+const repositories = {
+  settingsRepo: {
+    getSetting: vi.fn().mockResolvedValue(undefined),
+  },
+} as any
 
 function makeRepo(overrides: Partial<{
   findByKey: (key: string) => Promise<Task | undefined>
@@ -70,7 +78,9 @@ describe('handleMessage MVP behavior', () => {
 
     const result = await handleMessage(mrUrl, {
       repo,
+      repositories,
       client: makeClient({ getMergeRequest: vi.fn().mockResolvedValue({ sha: 'abc123' }) }),
+      config,
       sendReply,
     })
 
@@ -84,9 +94,11 @@ describe('handleMessage MVP behavior', () => {
 
     const result = await handleMessage(mrUrl, {
       repo: makeRepo(),
+      repositories,
       client: makeClient({
         getMergeRequest: vi.fn().mockRejectedValue(new Error('GitLab permission denied: HTTP 403')),
       }),
+      config,
       sendReply,
     })
 
@@ -102,9 +114,11 @@ describe('handleMessage MVP behavior', () => {
 
     const result = await handleMessage(mrUrl, {
       repo: makeRepo(),
+      repositories,
       client: makeClient({
         getMergeRequest: vi.fn().mockRejectedValue(new Error('GitLab resource not found')),
       }),
+      config,
       sendReply,
     })
 
@@ -117,15 +131,37 @@ describe('handleMessage MVP behavior', () => {
 
     const result = await handleMessage(mrUrl, {
       repo: makeRepo(),
+      repositories,
       client: makeClient({
         getMergeRequest: vi.fn().mockRejectedValue(new Error('dial tcp 127.0.0.1:17001: connect ECONNREFUSED')),
       }),
+      config,
       sendReply,
     })
 
     expect(result.replyText).toBe('review 提交失败，请稍后重试。')
     expect(result.replyText).not.toContain('127.0.0.1')
     expect(result.replyText).not.toContain('17001')
+  })
+
+  it('returns generic friendly failure when task persistence fails unexpectedly', async () => {
+    const mrUrl = 'https://git-web.shulex-tech.com/mygroup/myrepo/-/merge_requests/42'
+    mockParseCommand.mockReturnValue({ action: 'review', mrUrl })
+
+    const result = await handleMessage(mrUrl, {
+      repo: makeRepo({
+        createTask: vi.fn().mockRejectedValue(new Error('connect ETIMEDOUT')),
+      }),
+      repositories,
+      client: makeClient({
+        getMergeRequest: vi.fn().mockResolvedValue({ sha: 'abc123' }),
+      }),
+      config,
+      sendReply,
+    })
+
+    expect(result.replyText).toBe('review 提交失败，请稍后重试。')
+    expect(result.replyText).not.toContain('ETIMEDOUT')
   })
 
   it('returns invalid-link guidance when parseCommand rejects a non-mr url', async () => {
@@ -135,7 +171,9 @@ describe('handleMessage MVP behavior', () => {
 
     const result = await handleMessage('https://git-web.shulex-tech.com/group/repo/-/issues/1', {
       repo: makeRepo(),
+      repositories,
       client: makeClient(),
+      config,
       sendReply,
     })
 

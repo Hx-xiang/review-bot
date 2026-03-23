@@ -9,6 +9,14 @@ import { parseCommand } from '../src/dingtalk/parseCommand.js'
 import { handleMessage } from '../src/handler.js'
 
 const mockParseCommand = vi.mocked(parseCommand)
+const config = {
+  gitlabBaseUrl: 'https://gitlab.example.com',
+} as any
+const repositories = {
+  settingsRepo: {
+    getSetting: vi.fn().mockResolvedValue(undefined),
+  },
+} as any
 
 function makeRepo(overrides: Partial<{
   findByKey: (key: string) => Promise<Task | undefined>
@@ -76,7 +84,9 @@ describe('handleMessage', () => {
 
     const result = await handleMessage('review https://gitlab.example.com/mygroup/myrepo/-/merge_requests/42', {
       repo,
+      repositories,
       client,
+      config,
       sendReply,
     })
 
@@ -117,7 +127,9 @@ describe('handleMessage', () => {
 
     const result = await handleMessage('review https://gitlab.example.com/mygroup/myrepo/-/merge_requests/42', {
       repo,
+      repositories,
       client,
+      config,
       sendReply,
     })
 
@@ -149,7 +161,9 @@ describe('handleMessage', () => {
 
     const result = await handleMessage('review https://gitlab.example.com/mygroup/myrepo/-/merge_requests/42', {
       repo,
+      repositories,
       client,
+      config,
       sendReply,
     })
 
@@ -203,7 +217,9 @@ describe('handleMessage', () => {
 
     const result = await handleMessage('review https://gitlab.example.com/mygroup/myrepo/-/merge_requests/42', {
       repo,
+      repositories,
       client,
+      config,
       sendReply,
     })
 
@@ -248,7 +264,9 @@ describe('handleMessage', () => {
 
     const result = await handleMessage('review https://gitlab.example.com/mygroup/myrepo/-/merge_requests/42', {
       repo,
+      repositories,
       client,
+      config,
       sendReply,
     })
 
@@ -273,7 +291,7 @@ describe('handleMessage', () => {
 
     const client = makeClient()
     const repo = makeRepo()
-    const result = await handleMessage('foo bar', { repo, client, sendReply })
+    const result = await handleMessage('foo bar', { repo, repositories, client, config, sendReply })
 
     expect(result.replyText).toContain('我没有识别到可 review 的 GitLab MR 链接')
   })
@@ -284,9 +302,11 @@ describe('handleMessage', () => {
 
     const result = await handleMessage(mrUrl, {
       repo: makeRepo(),
+      repositories,
       client: makeClient({
         getMergeRequest: vi.fn().mockRejectedValue(new Error('OpenClaw worker webhook failed on port 17001')),
       }),
+      config,
       sendReply,
     })
 

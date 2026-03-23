@@ -40,8 +40,9 @@ async function buildApp(notify = vi.fn().mockResolvedValue(undefined)): Promise<
     config: {
       gitlabBaseUrl: 'https://gitlab.example.com',
       gitlabToken: 'token',
-      dingtalkAppKey: 'app-key',
-      dingtalkAppSecret: 'app-secret',
+      directDingtalkAppKey: undefined,
+      directDingtalkAppSecret: undefined,
+      directDingtalkStreamEnabled: false,
       dingtalkWebhookToken: '',
       gitlabCommentMode: 'off',
       port: 17001,

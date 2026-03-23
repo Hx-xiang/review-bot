@@ -2,6 +2,7 @@ import { and, asc, desc, eq, sql } from 'drizzle-orm'
 import type { MySql2Database } from 'drizzle-orm/mysql2'
 import {
   auditEvents,
+  messageReceipts,
   projectRuleBindings,
   rules,
   systemSettings,
@@ -14,6 +15,8 @@ import type {
   CreateProjectRuleBindingInput,
   CreateRuleInput,
   CreateTaskInput,
+  MessageReceipt,
+  MessageReceiptRepo,
   ProjectRuleBindingRecord,
   ProjectRuleBindingRepo,
   ReviewRepositories,
@@ -68,6 +71,16 @@ function mapAuditEvent(row: typeof auditEvents.$inferSelect): AuditEvent {
     taskId: row.taskId,
     eventType: row.eventType,
     eventPayload: row.eventPayloadJson ? row.eventPayloadJson as Record<string, unknown> : undefined,
+    createdAt: row.createdAt,
+  }
+}
+
+function mapMessageReceipt(row: typeof messageReceipts.$inferSelect): MessageReceipt {
+  return {
+    messageId: row.messageId,
+    taskId: row.taskId ?? undefined,
+    replyText: row.replyText,
+    mrUrl: row.mrUrl ?? undefined,
     createdAt: row.createdAt,
   }
 }
@@ -154,6 +167,36 @@ export function createDrizzleRepositories(db: ReviewDb): ReviewRepositories {
         .orderBy(asc(auditEvents.createdAt))
 
       return rows.map(mapAuditEvent)
+    },
+  }
+
+  const messageReceiptRepo: MessageReceiptRepo = {
+    async getByMessageId(messageId) {
+      const [row] = await db
+        .select()
+        .from(messageReceipts)
+        .where(eq(messageReceipts.messageId, messageId))
+        .limit(1)
+
+      return row ? mapMessageReceipt(row) : undefined
+    },
+
+    async saveReceipt(input) {
+      const existing = await this.getByMessageId(input.messageId)
+      if (existing) {
+        return existing
+      }
+
+      const record: typeof messageReceipts.$inferInsert = {
+        messageId: input.messageId,
+        taskId: input.taskId,
+        replyText: input.replyText,
+        mrUrl: input.mrUrl,
+        createdAt: Date.now(),
+      }
+
+      await db.insert(messageReceipts).values(record)
+      return mapMessageReceipt(record as typeof messageReceipts.$inferSelect)
     },
   }
 
@@ -472,6 +515,7 @@ export function createDrizzleRepositories(db: ReviewDb): ReviewRepositories {
   return {
     taskRepo,
     auditRepo,
+    messageReceiptRepo,
     ruleRepo,
     projectRuleBindingRepo,
     taskRuleSnapshotRepo,

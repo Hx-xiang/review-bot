@@ -47,10 +47,18 @@ export async function registerRoutes(app: FastifyInstance, services: AppServices
     }
 
     if (senderContext?.conversationId && result.taskId) {
-      return { replyText: '已收到，正在 review，请稍候。', taskId: result.taskId }
+      return {
+        text: '已收到，正在 review，请稍候。',
+        replyText: '已收到，正在 review，请稍候。',
+        taskId: result.taskId,
+      }
     }
 
-    return { replyText: result.replyText, taskId: result.taskId }
+    return {
+      text: result.replyText,
+      replyText: result.replyText,
+      taskId: result.taskId,
+    }
   })
 
   app.get('/tasks/:id', async (req, reply) => {

@@ -4,6 +4,8 @@ import type {
   CreateProjectRuleBindingInput,
   CreateRuleInput,
   CreateTaskInput,
+  MessageReceipt,
+  MessageReceiptRepo,
   ProjectRuleBindingRecord,
   ProjectRuleBindingRepo,
   ReviewRepositories,
@@ -52,6 +54,7 @@ export function createMemoryRepositories(): ReviewRepositories {
   const tasksById = new Map<string, Task>()
   const taskIdsByKey = new Map<string, string>()
   const auditEvents: AuditEvent[] = []
+  const receiptsByMessageId = new Map<string, MessageReceipt>()
   const rulesById = new Map<string, RuleRecord>()
   const settingsByKey = new Map<string, Setting>()
   const rulesByCode = new Map<string, string>()
@@ -73,6 +76,27 @@ export function createMemoryRepositories(): ReviewRepositories {
 
     async listByTask(taskId) {
       return auditEvents.filter((event) => event.taskId === taskId).map(cloneAuditEvent)
+    },
+  }
+
+  const messageReceiptRepo: MessageReceiptRepo = {
+    async getByMessageId(messageId) {
+      const receipt = receiptsByMessageId.get(messageId)
+      return receipt ? { ...receipt } : undefined
+    },
+
+    async saveReceipt(input) {
+      const existing = receiptsByMessageId.get(input.messageId)
+      if (existing) {
+        return { ...existing }
+      }
+
+      const receipt: MessageReceipt = {
+        ...input,
+        createdAt: Date.now(),
+      }
+      receiptsByMessageId.set(receipt.messageId, receipt)
+      return { ...receipt }
     },
   }
 
@@ -328,6 +352,7 @@ export function createMemoryRepositories(): ReviewRepositories {
   return {
     taskRepo,
     auditRepo,
+    messageReceiptRepo,
     ruleRepo,
     projectRuleBindingRepo,
     taskRuleSnapshotRepo,

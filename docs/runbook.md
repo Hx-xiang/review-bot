@@ -10,8 +10,9 @@ GitLab MR 代码评审机器人，通过 OpenClaw channel 接收钉钉消息，�
 |---|---|---|---|
 | `GITLAB_BASE_URL` | 必填 | — | GitLab 实例地址，如 `https://gitlab.example.com` |
 | `GITLAB_TOKEN` | 必填 | — | Bot 用户 Personal Access Token（需 `read_api` 权限，回写评论需 `api`） |
-| `DINGTALK_APP_KEY` | 必填 | — | 钉钉应用 App Key |
-| `DINGTALK_APP_SECRET` | 必填 | — | 钉钉应用 App Secret |
+| `DIRECT_DINGTALK_STREAM_ENABLED` | 选填 | `off` | 是否启用 backend 直连钉钉 Stream 机器人 |
+| `DIRECT_DINGTALK_APP_KEY` | 启用直连时必填 | — | backend 直连钉钉机器人的 App Key |
+| `DIRECT_DINGTALK_APP_SECRET` | 启用直连时必填 | — | backend 直连钉钉机器人的 App Secret |
 | `DINGTALK_WEBHOOK_TOKEN` | 选填 | — | 钉钉 Webhook Token（保留字段，当前实现不使用） |
 | `OPENROUTER_API_KEY` | 选填 | — | AI 评审调用凭证；未配置时请求评审会在执行阶段失败 |
 | `OPENROUTER_MODEL` | 选填 | `anthropic/claude-opus-4.6` | OpenRouter 模型名称 |

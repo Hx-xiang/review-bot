@@ -40,6 +40,14 @@ export interface AuditEvent {
   createdAt: number
 }
 
+export interface MessageReceipt {
+  messageId: string
+  taskId?: string
+  replyText: string
+  mrUrl?: string
+  createdAt: number
+}
+
 export interface CreateRuleInput {
   id?: string
   name: string
@@ -127,6 +135,11 @@ export interface AuditRepo {
   listByTask(taskId: string): Promise<AuditEvent[]>
 }
 
+export interface MessageReceiptRepo {
+  getByMessageId(messageId: string): Promise<MessageReceipt | undefined>
+  saveReceipt(input: Omit<MessageReceipt, 'createdAt'>): Promise<MessageReceipt>
+}
+
 export interface RuleRepo {
   upsertRule(input: CreateRuleInput): Promise<RuleRecord>
   getRule(id: string): Promise<RuleRecord | undefined>
@@ -147,6 +160,7 @@ export interface TaskRuleSnapshotRepo {
 export interface ReviewRepositories {
   taskRepo: TaskRepo
   auditRepo: AuditRepo
+  messageReceiptRepo: MessageReceiptRepo
   ruleRepo: RuleRepo
   projectRuleBindingRepo: ProjectRuleBindingRepo
   taskRuleSnapshotRepo: TaskRuleSnapshotRepo

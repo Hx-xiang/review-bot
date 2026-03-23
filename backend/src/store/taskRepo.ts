@@ -1,6 +1,8 @@
 export type {
   AuditEvent,
   AuditRepo,
+  MessageReceipt,
+  MessageReceiptRepo,
   CreateProjectRuleBindingInput,
   CreateRuleInput,
   CreateTaskInput,

@@ -4,8 +4,6 @@ import { loadConfig } from '../src/config.js'
 const BASE_ENV = {
   GITLAB_BASE_URL: 'https://gitlab.example.com',
   GITLAB_TOKEN: 'glpat-test-token',
-  DINGTALK_APP_KEY: 'app-key-123',
-  DINGTALK_APP_SECRET: 'app-secret-456',
   DATABASE_URL: 'mysql://user:pass@127.0.0.1:3306/review_bot',
 }
 
@@ -29,11 +27,31 @@ describe('loadConfig', () => {
     const config = loadConfig(BASE_ENV)
     expect(config.gitlabBaseUrl).toBe('https://gitlab.example.com')
     expect(config.gitlabToken).toBe('glpat-test-token')
-    expect(config.dingtalkAppKey).toBe('app-key-123')
-    expect(config.dingtalkAppSecret).toBe('app-secret-456')
+    expect(config.directDingtalkAppKey).toBeUndefined()
+    expect(config.directDingtalkAppSecret).toBeUndefined()
     expect(config.databaseUrl).toBe('mysql://user:pass@127.0.0.1:3306/review_bot')
     expect(config.gitlabCommentMode).toBe('off')
     expect(config.port).toBe(17001)
+  })
+
+  it('开启直连 stream 时要求专用机器人凭证', () => {
+    expect(() => loadConfig({
+      ...BASE_ENV,
+      DIRECT_DINGTALK_STREAM_ENABLED: 'on',
+    })).toThrow('DIRECT_DINGTALK_APP_KEY')
+  })
+
+  it('开启直连 stream 时加载专用机器人凭证', () => {
+    const config = loadConfig({
+      ...BASE_ENV,
+      DIRECT_DINGTALK_STREAM_ENABLED: 'on',
+      DIRECT_DINGTALK_APP_KEY: 'direct-app-key',
+      DIRECT_DINGTALK_APP_SECRET: 'direct-app-secret',
+    })
+
+    expect(config.directDingtalkStreamEnabled).toBe(true)
+    expect(config.directDingtalkAppKey).toBe('direct-app-key')
+    expect(config.directDingtalkAppSecret).toBe('direct-app-secret')
   })
 
   it('未配置 OPENROUTER_MODEL 时默认使用 anthropic/claude-opus-4.6', () => {

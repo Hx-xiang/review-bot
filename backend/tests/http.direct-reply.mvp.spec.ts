@@ -27,8 +27,9 @@ async function buildApp(notify = vi.fn().mockResolvedValue(undefined)): Promise<
     config: {
       gitlabBaseUrl: 'https://gitlab.example.com',
       gitlabToken: 'token',
-      dingtalkAppKey: 'app-key',
-      dingtalkAppSecret: 'app-secret',
+      directDingtalkAppKey: undefined,
+      directDingtalkAppSecret: undefined,
+      directDingtalkStreamEnabled: false,
       dingtalkWebhookToken: '',
       gitlabCommentMode: 'off',
       port: 17001,
@@ -76,7 +77,11 @@ describe('direct reply mvp', () => {
       expect.anything(),
     )
     expect(res.statusCode).toBe(200)
-    expect(res.json()).toEqual({ replyText: '已收到，正在 review，请稍候。', taskId: expect.any(String) })
+    expect(res.json()).toEqual({
+      text: '已收到，正在 review，请稍候。',
+      replyText: '已收到，正在 review，请稍候。',
+      taskId: expect.any(String),
+    })
   })
 
   it('POST /message accepts session webhook fields without sending a start notification', async () => {
@@ -105,6 +110,10 @@ describe('direct reply mvp', () => {
 
     expect(notify).not.toHaveBeenCalled()
     expect(res.statusCode).toBe(200)
-    expect(res.json()).toEqual({ replyText: '已收到，正在 review，请稍候。', taskId: expect.any(String) })
+    expect(res.json()).toEqual({
+      text: '已收到，正在 review，请稍候。',
+      replyText: '已收到，正在 review，请稍候。',
+      taskId: expect.any(String),
+    })
   })
 })
