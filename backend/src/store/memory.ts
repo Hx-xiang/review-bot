@@ -9,6 +9,8 @@ import type {
   ReviewRepositories,
   RuleRecord,
   RuleRepo,
+  Setting,
+  SettingsRepo,
   Task,
   TaskRepo,
   TaskRuleSnapshot,
@@ -33,11 +35,25 @@ function cloneAuditEvent(event: AuditEvent): AuditEvent {
   }
 }
 
+function cloneSetting(setting: Setting): Setting {
+  const clonedValue = setting.value === undefined
+    ? undefined
+    : JSON.parse(JSON.stringify(setting.value))
+
+  return {
+    key: setting.key,
+    value: clonedValue,
+    description: setting.description,
+    updatedAt: setting.updatedAt,
+  }
+}
+
 export function createMemoryRepositories(): ReviewRepositories {
   const tasksById = new Map<string, Task>()
   const taskIdsByKey = new Map<string, string>()
   const auditEvents: AuditEvent[] = []
   const rulesById = new Map<string, RuleRecord>()
+  const settingsByKey = new Map<string, Setting>()
   const rulesByCode = new Map<string, string>()
   const bindingsById = new Map<string, ProjectRuleBindingRecord>()
   const snapshots: TaskRuleSnapshot[] = []
@@ -162,6 +178,29 @@ export function createMemoryRepositories(): ReviewRepositories {
     },
   }
 
+  const settingsRepo: SettingsRepo = {
+    async listSettings() {
+      return [...settingsByKey.values()].map(cloneSetting)
+    },
+
+    async getSetting(key) {
+      const setting = settingsByKey.get(key)
+      return setting ? cloneSetting(setting) : undefined
+    },
+
+    async upsertSetting(key, value, description) {
+      const normalizedValue = value === undefined ? undefined : JSON.parse(JSON.stringify(value))
+      const stored: Setting = {
+        key,
+        value: normalizedValue,
+        description,
+        updatedAt: Date.now(),
+      }
+      settingsByKey.set(key, stored)
+      return cloneSetting(stored)
+    },
+  }
+
   const taskRepo: TaskRepo = {
     async createTask(input: CreateTaskInput) {
       const existingId = taskIdsByKey.get(input.key)
@@ -234,13 +273,21 @@ export function createMemoryRepositories(): ReviewRepositories {
     },
 
     async listTasks(query = {}) {
-      const { status, projectPath, limit = 20 } = query
+      const { status, projectPath, limit = 20, offset = 0 } = query
       return [...tasksById.values()]
         .filter((task) => (status ? task.status === status : true))
         .filter((task) => (projectPath ? task.projectPath === projectPath : true))
         .sort((left, right) => right.createdAt - left.createdAt)
-        .slice(0, limit)
+        .slice(offset, offset + limit)
         .map(cloneTask)
+    },
+
+    async countTasks(query = {}) {
+      const { status, projectPath } = query
+      return [...tasksById.values()]
+        .filter((task) => (status ? task.status === status : true))
+        .filter((task) => (projectPath ? task.projectPath === projectPath : true))
+        .length
     },
 
     async listQueued(limit = 10) {
@@ -254,12 +301,27 @@ export function createMemoryRepositories(): ReviewRepositories {
     async deleteByKey(key) {
       const taskId = taskIdsByKey.get(key)
       if (!taskId) return
-      taskIdsByKey.delete(key)
-      tasksById.delete(taskId)
+      await this.deleteTask(taskId)
+    },
 
-      const remainingSnapshots = snapshots.filter((snapshot) => snapshot.taskId !== taskId)
+    async deleteTask(id) {
+      const task = tasksById.get(id)
+      if (!task) return
+      tasksById.delete(id)
+      const mappedKey = [...taskIdsByKey.entries()].find(([, value]) => value === id)?.[0]
+      if (mappedKey) {
+        taskIdsByKey.delete(mappedKey)
+      } else {
+        taskIdsByKey.delete(task.key)
+      }
+
+      const remainingSnapshots = snapshots.filter((snapshot) => snapshot.taskId !== id)
       snapshots.length = 0
       snapshots.push(...remainingSnapshots)
+
+      const remainingEvents = auditEvents.filter((event) => event.taskId !== id)
+      auditEvents.length = 0
+      auditEvents.push(...remainingEvents)
     },
   }
 
@@ -269,5 +331,6 @@ export function createMemoryRepositories(): ReviewRepositories {
     ruleRepo,
     projectRuleBindingRepo,
     taskRuleSnapshotRepo,
+    settingsRepo,
   }
 }

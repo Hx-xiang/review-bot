@@ -12,6 +12,7 @@ import {
   parseUpsertRuleDto,
 } from './modules/rules/dto.js'
 import { createRuleManagementService } from './modules/rules/service.js'
+import { registerAdminRoutes } from './modules/admin/routes.js'
 
 export async function registerRoutes(app: FastifyInstance, services: AppServices): Promise<void> {
   const { repositories, client, notify } = services
@@ -24,7 +25,9 @@ export async function registerRoutes(app: FastifyInstance, services: AppServices
     const senderContext = createSenderContext(body)
     const result = await handleMessage(body.text, {
       repo: repositories.taskRepo,
+      repositories,
       client,
+      config: services.config,
       senderContext,
       sendReply: async (text) => {
         await notify(text, senderContext)
@@ -138,6 +141,8 @@ export async function registerRoutes(app: FastifyInstance, services: AppServices
       return reply.status(statusCode).send({ error: message })
     }
   })
+
+  await registerAdminRoutes(app, services)
 
   app.get('/health', async () => ({ ok: true, ts: Date.now() }))
 }

@@ -36,6 +36,14 @@ export const auditEvents = mysqlTable('audit_events', {
   createdAt: bigint('created_at', { mode: 'number' }).notNull(),
 })
 
+
+export const systemSettings = mysqlTable('system_settings', {
+  key: varchar('setting_key', { length: 191 }).primaryKey(),
+  valueJson: json('value_json').notNull(),
+  description: text('description'),
+  updatedAt: bigint('updated_at', { mode: 'number' }).notNull(),
+})
+
 export const rules = mysqlTable('rules', {
   id: varchar('id', { length: 191 }).primaryKey(),
   name: varchar('name', { length: 191 }).notNull(),

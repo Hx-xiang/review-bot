@@ -1,9 +1,10 @@
-import { and, asc, desc, eq } from 'drizzle-orm'
+import { and, asc, desc, eq, sql } from 'drizzle-orm'
 import type { MySql2Database } from 'drizzle-orm/mysql2'
 import {
   auditEvents,
   projectRuleBindings,
   rules,
+  systemSettings,
   taskRuleSnapshots,
   tasks,
 } from './schema.js'
@@ -18,6 +19,8 @@ import type {
   ReviewRepositories,
   RuleRecord,
   RuleRepo,
+  Setting,
+  SettingsRepo,
   Task,
   TaskRepo,
   TaskRuleSnapshot,
@@ -69,6 +72,15 @@ function mapAuditEvent(row: typeof auditEvents.$inferSelect): AuditEvent {
   }
 }
 
+function mapSetting(row: typeof systemSettings.$inferSelect): Setting {
+  return {
+    key: row.key,
+    value: row.valueJson as unknown,
+    description: row.description ?? undefined,
+    updatedAt: row.updatedAt,
+  }
+}
+
 function mapRuleRecord(row: typeof rules.$inferSelect): RuleRecord {
   return {
     id: row.id,
@@ -107,6 +119,19 @@ function mapTaskRuleSnapshot(row: typeof taskRuleSnapshots.$inferSelect): TaskRu
 }
 
 export function createDrizzleRepositories(db: ReviewDb): ReviewRepositories {
+  function buildTaskFilters(status?: TaskStatus, projectPath?: string) {
+    return [
+      status ? eq(tasks.status, status) : undefined,
+      projectPath ? eq(tasks.projectPath, projectPath) : undefined,
+    ].filter((filter): filter is NonNullable<typeof filter> => Boolean(filter))
+  }
+
+  async function deleteTaskRecords(taskId: string): Promise<void> {
+    await db.delete(taskRuleSnapshots).where(eq(taskRuleSnapshots.taskId, taskId))
+    await db.delete(auditEvents).where(eq(auditEvents.taskId, taskId))
+    await db.delete(tasks).where(eq(tasks.id, taskId))
+  }
+
   const auditRepo: AuditRepo = {
     async recordEvent(taskId, eventType, eventPayload) {
       const event: typeof auditEvents.$inferInsert = {
@@ -254,6 +279,49 @@ export function createDrizzleRepositories(db: ReviewDb): ReviewRepositories {
     },
   }
 
+  const settingsRepo: SettingsRepo = {
+    async listSettings() {
+      const rows = await db
+        .select()
+        .from(systemSettings)
+        .orderBy(asc(systemSettings.key))
+
+      return rows.map(mapSetting)
+    },
+
+    async getSetting(key) {
+      const [row] = await db
+        .select()
+        .from(systemSettings)
+        .where(eq(systemSettings.key, key))
+        .limit(1)
+
+      return row ? mapSetting(row) : undefined
+    },
+
+    async upsertSetting(key, value, description) {
+      const now = Date.now()
+      await db
+        .insert(systemSettings)
+        .values({ key, valueJson: value, description, updatedAt: now })
+        .onDuplicateKeyUpdate({
+          set: {
+            valueJson: value,
+            description,
+            updatedAt: now,
+          },
+        })
+
+      const [row] = await db
+        .select()
+        .from(systemSettings)
+        .where(eq(systemSettings.key, key))
+        .limit(1)
+
+      return mapSetting(row!)
+    },
+  }
+
   const taskRepo: TaskRepo = {
     async createTask(input: CreateTaskInput) {
       const [existing] = await db.select().from(tasks).where(eq(tasks.key, input.key)).limit(1)
@@ -347,20 +415,35 @@ export function createDrizzleRepositories(db: ReviewDb): ReviewRepositories {
     },
 
     async listTasks(query = {}) {
-      const { status, projectPath, limit = 20 } = query
-      const filters = [
-        status ? eq(tasks.status, status) : undefined,
-        projectPath ? eq(tasks.projectPath, projectPath) : undefined,
-      ].filter((filter): filter is NonNullable<typeof filter> => Boolean(filter))
+      const { status, projectPath, limit = 20, offset = 0 } = query
+      const filters = buildTaskFilters(status, projectPath)
 
       const baseQuery = db.select().from(tasks)
-      const rows = await (filters.length > 0
+      const rowsQuery = filters.length > 0
         ? baseQuery.where(and(...filters))
-        : baseQuery)
+        : baseQuery
+
+      const rows = await rowsQuery
         .orderBy(desc(tasks.createdAt))
         .limit(limit)
+        .offset(offset)
 
       return rows.map(mapTask)
+    },
+
+    async countTasks(query = {}) {
+      const { status, projectPath } = query
+      const filters = buildTaskFilters(status, projectPath)
+
+      const countQuery = filters.length > 0
+        ? db
+            .select({ value: sql<number>`count(*)`.mapWith(Number) })
+            .from(tasks)
+            .where(and(...filters))
+        : db.select({ value: sql<number>`count(*)`.mapWith(Number) }).from(tasks)
+
+      const [row] = await countQuery
+      return Number(row?.value ?? 0)
     },
 
     async listQueued(limit = 10) {
@@ -378,8 +461,11 @@ export function createDrizzleRepositories(db: ReviewDb): ReviewRepositories {
       const existing = await this.findByKey(key)
       if (!existing) return
 
-      await db.delete(taskRuleSnapshots).where(eq(taskRuleSnapshots.taskId, existing.id))
-      await db.delete(tasks).where(eq(tasks.id, existing.id))
+      await deleteTaskRecords(existing.id)
+    },
+
+    async deleteTask(id) {
+      await deleteTaskRecords(id)
     },
   }
 
@@ -389,5 +475,6 @@ export function createDrizzleRepositories(db: ReviewDb): ReviewRepositories {
     ruleRepo,
     projectRuleBindingRepo,
     taskRuleSnapshotRepo,
+    settingsRepo,
   }
 }

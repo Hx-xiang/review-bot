@@ -89,6 +89,19 @@ export interface TaskRuleSnapshot {
   createdAt: number
 }
 
+export interface Setting {
+  key: string
+  value: unknown
+  description?: string
+  updatedAt: number
+}
+
+export interface SettingsRepo {
+  listSettings(): Promise<Setting[]>
+  getSetting(key: string): Promise<Setting | undefined>
+  upsertSetting(key: string, value: unknown, description?: string): Promise<Setting>
+}
+
 export interface TaskRepo {
   createTask(input: CreateTaskInput): Promise<Task>
   findByKey(key: string): Promise<Task | undefined>
@@ -98,9 +111,15 @@ export interface TaskRepo {
     status?: TaskStatus
     projectPath?: string
     limit?: number
+    offset?: number
   }): Promise<Task[]>
+  countTasks(query?: {
+    status?: TaskStatus
+    projectPath?: string
+  }): Promise<number>
   listQueued(limit?: number): Promise<Task[]>
   deleteByKey(key: string): Promise<void>
+  deleteTask(id: string): Promise<void>
 }
 
 export interface AuditRepo {
@@ -131,4 +150,5 @@ export interface ReviewRepositories {
   ruleRepo: RuleRepo
   projectRuleBindingRepo: ProjectRuleBindingRepo
   taskRuleSnapshotRepo: TaskRuleSnapshotRepo
+  settingsRepo: SettingsRepo
 }
