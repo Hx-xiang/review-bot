@@ -182,7 +182,32 @@ flowchart TD
 
 ---
 
-## 7. 维护原则
+## 7. 目标演进方向
+
+当前系统已经具备 control plane 的雏形，但 review 执行仍然写死在 `review/worker.ts` 中。
+
+后续推荐演进为：
+
+- 控制面继续由当前 backend 承担
+- review 执行抽象为可插拔 `ReviewEngine`
+- 默认保留 `api-engine`
+- 增量引入 `sandbox-engine`
+- 用 `review profile` 和 `skill package` 承接后台配置
+
+这样可以同时满足：
+
+- 后台配置模型
+- 后台配置 review skill
+- 项目级执行策略绑定
+- 轻量 review 与深度 review 并存
+
+详细设计见：
+
+- `docs/architecture/review-execution-evolution.md`
+
+---
+
+## 8. 维护原则
 
 以下变化发生时，应同步更新本文档：
 
