@@ -33,3 +33,20 @@ npm run dev
 - `npm run build`
 - `npm test`
 - `npm run typecheck`
+
+## Admin UI Build And Hosting
+
+- `backend/dist` 只存放后端 TypeScript 编译产物。
+- `webui/dist` 存放前端 Vite 构建产物。
+- 后端启动后会直接读取 `webui/dist` 并托管到 `/admin`，不需要把前端产物复制到 `backend/dist`。
+
+示例流程：
+
+```bash
+cd webui
+npm run build
+
+cd ../backend
+npm run build
+npm run dev
+```
