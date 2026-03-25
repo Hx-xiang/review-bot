@@ -2,7 +2,7 @@ import 'dotenv/config'
 import type { AppConfig } from './config.js'
 import { loadConfig } from './config.js'
 import { ConfigurableGitLabClient } from './gitlab/client.js'
-import { createOpenClawNotifier, type NotificationSender } from './notifications/notifier.js'
+import { createDingTalkNotifier, type NotificationSender } from './notifications/notifier.js'
 import { createDrizzleRepositories } from './store/drizzle.js'
 import { createMysqlDb } from './store/mysql.js'
 import type { ReviewRepositories } from './store/taskRepo.js'
@@ -24,7 +24,7 @@ export async function createAppServices(env: Record<string, string | undefined> 
     config,
     repositories,
     client: new ConfigurableGitLabClient(config, repositories.settingsRepo),
-    notify: createOpenClawNotifier(),
+    notify: createDingTalkNotifier(config),
     async close() {
       await pool.end()
     },

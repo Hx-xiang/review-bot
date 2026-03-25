@@ -1,27 +1,19 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
-const { spawn, childOn, childUnref, fetchMock } = vi.hoisted(() => {
-  const childOn = vi.fn<[string, (...args: unknown[]) => void], void>()
-  const childUnref = vi.fn<[], void>()
-  const spawn = vi.fn(() => ({
-    on: childOn,
-    unref: childUnref,
-  }))
+const { fetchMock } = vi.hoisted(() => {
   const fetchMock = vi.fn<Parameters<typeof fetch>, ReturnType<typeof fetch>>()
-  return { spawn, childOn, childUnref, fetchMock }
+  return { fetchMock }
 })
 
-vi.mock('child_process', () => ({
-  spawn,
-}))
-
-import { createOpenClawNotifier } from '../src/notifications/notifier.js'
+import { createDingTalkNotifier, resetDingTalkAccessTokenCache } from '../src/notifications/notifier.js'
 import { createSenderContext } from '../src/notifications/senderContext.js'
 
 describe('notification helpers', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    fetchMock.mockReset()
     vi.stubGlobal('fetch', fetchMock)
+    resetDingTalkAccessTokenCache()
     delete process.env.DINGTALK_DEFAULT_CONVERSATION_ID
     delete process.env.DINGTALK_DEFAULT_SENDER_ID
   })
@@ -45,7 +37,7 @@ describe('notification helpers', () => {
   it('uses session webhook for dingtalk direct reply when available', async () => {
     fetchMock.mockResolvedValue(new Response(null, { status: 200 }))
 
-    const notify = createOpenClawNotifier()
+    const notify = createDingTalkNotifier()
 
     await notify('✅ Review 完成 (task: task-123)\n摘要: ok\n评论发布: 已挂行 2 条 / 回退 1 条\n阻断问题: 0 个\n检查: lint:skip typecheck:skip unit:skip', {
       staffId: 'staff-01',
@@ -73,11 +65,23 @@ describe('notification helpers', () => {
         }),
       }),
     )
-    expect(spawn).not.toHaveBeenCalled()
+    expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 
-  it('falls back to openclaw notifications when session webhook is expired', async () => {
-    const notify = createOpenClawNotifier()
+  it('falls back to dingtalk openapi when session webhook is expired', async () => {
+    fetchMock
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        accessToken: 'token-123',
+        expireIn: 7200,
+      }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        processQueryKey: 'query-123',
+      }), { status: 200 }))
+
+    const notify = createDingTalkNotifier({
+      dingtalkAppKey: 'ding-app-key',
+      dingtalkAppSecret: 'ding-app-secret',
+    })
 
     await notify('✅ Review 完成 (task: task-123)\n摘要: ok\n评论发布: 已挂行 2 条 / 回退 1 条\n阻断问题: 0 个\n检查: lint:skip typecheck:skip unit:skip', {
       staffId: 'staff-01',
@@ -87,44 +91,124 @@ describe('notification helpers', () => {
       sessionWebhookExpiredAt: Date.now() - 1_000,
     })
 
-    expect(fetchMock).not.toHaveBeenCalled()
-    expect(spawn).toHaveBeenCalledWith('openclaw', [
-      'message', 'send',
-      '--channel', 'dingtalk-connector',
-      '--target', 'group:conv-01',
-      '--message', '@$:LWCP_v1:$abc123 # Review 完成\n\n**摘要**\n- ok\n\n**评论发布**\n- 已挂行 2 条\n- 已回退 1 条\n- 回退原因：跨文件、总结性或无法稳定定位的意见不会强制挂行\n\n**阻断问题（0）**\n- 无\n\n**检查结果**\n- lint: skip\n- typecheck: skip\n- unit: skip',
-    ], expect.objectContaining({
-      stdio: 'ignore',
-      detached: true,
-    }))
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(fetchMock).toHaveBeenNthCalledWith(1,
+      'https://api.dingtalk.com/v1.0/oauth2/accessToken',
+      expect.objectContaining({
+        method: 'POST',
+      }),
+    )
+    expect(fetchMock).toHaveBeenNthCalledWith(2,
+      'https://api.dingtalk.com/v1.0/robot/groupMessages/send',
+      expect.objectContaining({
+        method: 'POST',
+        headers: expect.objectContaining({
+          'x-acs-dingtalk-access-token': 'token-123',
+        }),
+        body: JSON.stringify({
+          robotCode: 'ding-app-key',
+          openConversationId: 'conv-01',
+          msgKey: 'sampleMarkdown',
+          msgParam: JSON.stringify({
+            title: 'Review Bot',
+            text: '# Review 完成\n\n**摘要**\n- ok\n\n**评论发布**\n- 已挂行 2 条\n- 已回退 1 条\n- 回退原因：跨文件、总结性或无法稳定定位的意见不会强制挂行\n\n**阻断问题（0）**\n- 无\n\n**检查结果**\n- lint: skip\n- typecheck: skip\n- unit: skip',
+          }),
+        }),
+      }),
+    )
   })
 
-  it('falls back to openclaw notifications to the conversation and prefers dingtalk id for mentions', async () => {
-    const notify = createOpenClawNotifier()
+  it('falls back to dingtalk openapi when session webhook request times out', async () => {
+    fetchMock
+      .mockRejectedValueOnce(new TypeError('fetch failed'))
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        accessToken: 'token-123',
+        expireIn: 7200,
+      }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        processQueryKey: 'query-123',
+      }), { status: 200 }))
+
+    const notify = createDingTalkNotifier({
+      dingtalkAppKey: 'ding-app-key',
+      dingtalkAppSecret: 'ding-app-secret',
+    })
 
     await notify('✅ Review 完成 (task: task-123)\n摘要: ok\n评论发布: 已挂行 2 条 / 回退 1 条\n阻断问题: 0 个\n检查: lint:skip typecheck:skip unit:skip', {
       staffId: 'staff-01',
       dingtalkId: '$:LWCP_v1:$abc123',
       conversationId: 'conv-01',
+      sessionWebhook: 'https://example.com/hook',
+      sessionWebhookExpiredAt: Date.now() + 60_000,
     })
 
-    expect(spawn).toHaveBeenCalledWith('openclaw', [
-      'message', 'send',
-      '--channel', 'dingtalk-connector',
-      '--target', 'group:conv-01',
-      '--message', '@$:LWCP_v1:$abc123 # Review 完成\n\n**摘要**\n- ok\n\n**评论发布**\n- 已挂行 2 条\n- 已回退 1 条\n- 回退原因：跨文件、总结性或无法稳定定位的意见不会强制挂行\n\n**阻断问题（0）**\n- 无\n\n**检查结果**\n- lint: skip\n- typecheck: skip\n- unit: skip',
-    ], expect.objectContaining({
-      stdio: 'ignore',
-      detached: true,
-    }))
-    expect(childOn).toHaveBeenCalledWith('error', expect.any(Function))
-    expect(childOn).toHaveBeenCalledWith('close', expect.any(Function))
-    expect(childUnref).toHaveBeenCalled()
+    expect(fetchMock).toHaveBeenCalledTimes(3)
+  })
+
+  it('falls back to dingtalk openapi when session webhook returns non-ok status', async () => {
+    fetchMock
+      .mockResolvedValueOnce(new Response(null, { status: 500 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        accessToken: 'token-123',
+        expireIn: 7200,
+      }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        processQueryKey: 'query-123',
+      }), { status: 200 }))
+
+    const notify = createDingTalkNotifier({
+      dingtalkAppKey: 'ding-app-key',
+      dingtalkAppSecret: 'ding-app-secret',
+    })
+
+    await notify('❌ review 失败 (task: task-999): OpenRouter API error: HTTP 503', {
+      staffId: 'staff-01',
+      dingtalkId: '$:LWCP_v1:$abc123',
+      conversationId: 'conv-01',
+      sessionWebhook: 'https://example.com/hook',
+      sessionWebhookExpiredAt: Date.now() + 60_000,
+    })
+
+    expect(fetchMock).toHaveBeenCalledTimes(3)
+  })
+
+  it('uses dingtalk default conversation id for openapi fallback when sender context is missing', async () => {
+    process.env.DINGTALK_DEFAULT_CONVERSATION_ID = 'conv-default'
+    fetchMock
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        accessToken: 'token-123',
+        expireIn: 7200,
+      }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        processQueryKey: 'query-123',
+      }), { status: 200 }))
+
+    const notify = createDingTalkNotifier({
+      dingtalkAppKey: 'ding-app-key',
+      dingtalkAppSecret: 'ding-app-secret',
+    })
+
+    await notify('❌ review 失败 (task: task-999): OpenRouter API error: HTTP 503')
+
+    expect(fetchMock).toHaveBeenNthCalledWith(2,
+      'https://api.dingtalk.com/v1.0/robot/groupMessages/send',
+      expect.objectContaining({
+        body: JSON.stringify({
+          robotCode: 'ding-app-key',
+          openConversationId: 'conv-default',
+          msgKey: 'sampleMarkdown',
+          msgParam: JSON.stringify({
+            title: 'Review Bot',
+            text: '# Review 失败\n\n**任务**\n- task-999\n\n**错误信息**\n- OpenRouter API error: HTTP 503',
+          }),
+        }),
+      }),
+    )
   })
 
   it('does not add fallback explanation when there are no fallback comments', async () => {
     fetchMock.mockResolvedValue(new Response(null, { status: 200 }))
-    const notify = createOpenClawNotifier()
+    const notify = createDingTalkNotifier()
 
     await notify('✅ Review 完成 (task: task-123)\n摘要: ok\n评论发布: 已挂行 2 条 / 回退 0 条\n阻断问题: 0 个\n检查: lint:skip typecheck:skip unit:skip', {
       staffId: 'staff-01',
@@ -152,7 +236,19 @@ describe('notification helpers', () => {
   })
 
   it('keeps failure notifications diagnosable and can include task id', async () => {
-    const notify = createOpenClawNotifier()
+    fetchMock
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        accessToken: 'token-123',
+        expireIn: 7200,
+      }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        processQueryKey: 'query-123',
+      }), { status: 200 }))
+
+    const notify = createDingTalkNotifier({
+      dingtalkAppKey: 'ding-app-key',
+      dingtalkAppSecret: 'ding-app-secret',
+    })
 
     await notify('❌ review 失败 (task: task-999): OpenRouter API error: HTTP 503', {
       staffId: 'staff-01',
@@ -160,11 +256,6 @@ describe('notification helpers', () => {
       conversationId: 'conv-01',
     })
 
-    expect(spawn).toHaveBeenCalledWith('openclaw', [
-      'message', 'send',
-      '--channel', 'dingtalk-connector',
-      '--target', 'group:conv-01',
-      '--message', '@$:LWCP_v1:$abc123 # Review 失败\n\n**任务**\n- task-999\n\n**错误信息**\n- OpenRouter API error: HTTP 503',
-    ], expect.any(Object))
+    expect(fetchMock).toHaveBeenCalledTimes(2)
   })
 })

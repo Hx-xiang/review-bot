@@ -1,8 +1,20 @@
-import { spawn } from 'child_process'
+import type { AppConfig } from '../config.js'
 import type { SenderContext } from '../store/taskRepo.js'
 import { formatReviewMessage } from './formatReviewMessage.js'
 
 export type NotificationSender = (message: string, senderContext?: SenderContext) => Promise<void>
+type DingTalkApiConfig = Pick<AppConfig, 'dingtalkAppKey' | 'dingtalkAppSecret'>
+
+let accessTokenCache: {
+  appKey: string
+  appSecret: string
+  accessToken: string
+  expiresAt: number
+} | undefined
+
+export function resetDingTalkAccessTokenCache(): void {
+  accessTokenCache = undefined
+}
 
 function extractTaskId(message: string): string | undefined {
   const match = message.match(/task:\s*([a-z0-9-]+)/i)
@@ -39,6 +51,96 @@ async function sendViaSessionWebhook(message: string, senderContext: SenderConte
   }
 }
 
+async function fetchDingTalkAccessToken(config: DingTalkApiConfig): Promise<string> {
+  const appKey = config.dingtalkAppKey
+  const appSecret = config.dingtalkAppSecret
+  if (!appKey || !appSecret) {
+    throw new Error('DINGTALK_APP_KEY / DINGTALK_APP_SECRET are required for DingTalk OpenAPI fallback')
+  }
+
+  const now = Date.now()
+  if (
+    accessTokenCache &&
+    accessTokenCache.appKey === appKey &&
+    accessTokenCache.appSecret === appSecret &&
+    accessTokenCache.expiresAt > now + 60_000
+  ) {
+    return accessTokenCache.accessToken
+  }
+
+  const response = await fetch('https://api.dingtalk.com/v1.0/oauth2/accessToken', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      appKey,
+      appSecret,
+    }),
+  })
+
+  const responseText = await response.text()
+  if (!response.ok) {
+    throw new Error(`access token fetch failed: ${response.status} ${responseText.slice(0, 200)}`)
+  }
+
+  const payload = JSON.parse(responseText) as {
+    accessToken?: string
+    expireIn?: number
+  }
+  if (!payload.accessToken) {
+    throw new Error(`access token missing in response: ${responseText.slice(0, 200)}`)
+  }
+
+  accessTokenCache = {
+    appKey,
+    appSecret,
+    accessToken: payload.accessToken,
+    expiresAt: now + (payload.expireIn ?? 7200) * 1000,
+  }
+
+  return payload.accessToken
+}
+
+function resolveOpenConversationId(senderContext?: SenderContext): string | undefined {
+  return senderContext?.conversationId ?? process.env.DINGTALK_DEFAULT_CONVERSATION_ID
+}
+
+async function sendViaDingTalkOpenApi(
+  message: string,
+  senderContext: SenderContext | undefined,
+  config: DingTalkApiConfig,
+): Promise<void> {
+  const accessToken = await fetchDingTalkAccessToken(config)
+  const openConversationId = resolveOpenConversationId(senderContext)
+  if (!openConversationId) {
+    throw new Error('conversationId is required for DingTalk group OpenAPI fallback')
+  }
+  if (!config.dingtalkAppKey) {
+    throw new Error('DINGTALK_APP_KEY is required for DingTalk group OpenAPI fallback')
+  }
+
+  const response = await fetch('https://api.dingtalk.com/v1.0/robot/groupMessages/send', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      'x-acs-dingtalk-access-token': accessToken,
+    },
+    body: JSON.stringify({
+      robotCode: config.dingtalkAppKey,
+      openConversationId,
+      msgKey: 'sampleMarkdown',
+      msgParam: JSON.stringify({
+        title: 'Review Bot',
+        text: message,
+      }),
+    }),
+  })
+
+  const responseText = await response.text()
+  if (!response.ok) {
+    throw new Error(`group message send failed: ${response.status} ${responseText.slice(0, 200)}`)
+  }
+}
+
 function resolveTarget(senderContext?: SenderContext): string {
   const conversationId = senderContext?.conversationId ?? process.env.DINGTALK_DEFAULT_CONVERSATION_ID
   if (conversationId) {
@@ -61,7 +163,7 @@ function formatMessage(message: string, senderContext?: SenderContext): string {
   return shouldMention ? `@${mentionId} ${message}` : message
 }
 
-export function createOpenClawNotifier(): NotificationSender {
+export function createDingTalkNotifier(config: DingTalkApiConfig = {}): NotificationSender {
   return async (message, senderContext) => {
     const target = resolveTarget(senderContext)
     const visibleMessage = formatReviewMessage(message)
@@ -69,7 +171,7 @@ export function createOpenClawNotifier(): NotificationSender {
 
     try {
       const taskId = extractTaskId(message)
-      const mode = hasUsableSessionWebhook(senderContext) ? 'webhook' : 'fallback'
+      const mode = hasUsableSessionWebhook(senderContext) ? 'webhook' : 'openapi'
 
       console.info('[notify] sending', {
         target,
@@ -82,36 +184,30 @@ export function createOpenClawNotifier(): NotificationSender {
       })
 
       if (hasUsableSessionWebhook(senderContext)) {
-        await sendViaSessionWebhook(visibleMessage, senderContext)
-        console.info('[notify] sent via session webhook', {
-          hasStaffId: Boolean(senderContext.staffId),
-          conversationId: senderContext.conversationId,
-        })
-        return
+        try {
+          await sendViaSessionWebhook(visibleMessage, senderContext)
+          console.info('[notify] sent via session webhook', {
+            hasStaffId: Boolean(senderContext.staffId),
+            conversationId: senderContext.conversationId,
+          })
+          return
+        } catch (error) {
+          console.warn('[notify] session webhook failed, falling back', {
+            target,
+            error: error instanceof Error ? error.message : String(error),
+          })
+        }
       }
 
-      const child = spawn('openclaw', [
-        'message', 'send',
-        '--channel', 'dingtalk-connector',
-        '--target', target,
-        '--message', formattedMessage,
-      ], {
-        stdio: 'ignore',
-        detached: true,
-        env: { ...process.env },
+      await sendViaDingTalkOpenApi(visibleMessage, senderContext, config)
+      console.info('[notify] sent via dingtalk openapi', {
+        conversationId: resolveOpenConversationId(senderContext),
+        hasAppKey: Boolean(config.dingtalkAppKey),
       })
-
-      console.info('[notify] spawned', { pid: child.pid, target })
-
-      child.on('error', (error) => {
-        console.error('[notify] failed:', error)
-      })
-      child.on('close', (code, signal) => {
-        console.info('[notify] child closed', { pid: child.pid, code, signal, target })
-      })
-      child.unref()
     } catch (error) {
       console.error('[notify] failed:', error)
     }
   }
 }
+
+export const createOpenClawNotifier = createDingTalkNotifier

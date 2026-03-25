@@ -1,6 +1,8 @@
 export interface AppConfig {
   gitlabBaseUrl: string
   gitlabToken: string
+  dingtalkAppKey?: string
+  dingtalkAppSecret?: string
   directDingtalkAppKey?: string
   directDingtalkAppSecret?: string
   directDingtalkStreamEnabled: boolean
@@ -33,6 +35,8 @@ export function loadConfig(env: Record<string, string | undefined>): AppConfig {
   return {
     gitlabBaseUrl: env['GITLAB_BASE_URL']!.replace(/\/$/, ''),
     gitlabToken: env['GITLAB_TOKEN']!,
+    dingtalkAppKey: env['DINGTALK_APP_KEY'],
+    dingtalkAppSecret: env['DINGTALK_APP_SECRET'],
     directDingtalkAppKey: env['DIRECT_DINGTALK_APP_KEY'],
     directDingtalkAppSecret: env['DIRECT_DINGTALK_APP_SECRET'],
     directDingtalkStreamEnabled,

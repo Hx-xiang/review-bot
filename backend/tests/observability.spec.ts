@@ -20,7 +20,7 @@ vi.mock('../src/review/worker.js', () => ({
 }))
 
 import { startWorkerRunner } from '../src/worker-runner.js'
-import { createOpenClawNotifier } from '../src/notifications/notifier.js'
+import { createDingTalkNotifier } from '../src/notifications/notifier.js'
 import { parseCommand } from '../src/dingtalk/parseCommand.js'
 import type { TaskRepo } from '../src/store/taskRepo.js'
 
@@ -160,7 +160,7 @@ describe('observability logs', () => {
 
   it('logs notify mode together with task id when sending completion messages', async () => {
     const consoleInfo = vi.spyOn(console, 'info').mockImplementation(() => {})
-    const notify = createOpenClawNotifier()
+    const notify = createDingTalkNotifier()
 
     await notify('✅ Review 完成 (task: task-123)\n摘要: ok', {
       staffId: 'staff-01',
@@ -172,7 +172,7 @@ describe('observability logs', () => {
       '[notify] sending',
       expect.objectContaining({
         target: 'group:conv-01',
-        mode: 'fallback',
+        mode: 'openapi',
         taskId: 'task-123',
         preview: expect.not.stringContaining('task: task-123'),
       }),
