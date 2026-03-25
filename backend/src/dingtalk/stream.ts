@@ -25,6 +25,30 @@ export interface DingTalkStreamAdapterDeps {
   notify: NotificationSender
 }
 
+const FALLBACK_ROBOT_TOPICS = [
+  TOPIC_ROBOT,
+  '/v1.0/im/bot/messages/receive',
+] as const
+
+function isRobotTextPayload(payload: unknown): payload is RobotMessage {
+  if (!payload || typeof payload !== 'object') return false
+
+  const candidate = payload as Partial<RobotMessage> & {
+    text?: { content?: unknown }
+  }
+
+  return (
+    typeof candidate.msgId === 'string' &&
+    typeof candidate.msgtype === 'string' &&
+    typeof candidate.conversationId === 'string' &&
+    typeof candidate.senderStaffId === 'string' &&
+    typeof candidate.senderId === 'string' &&
+    typeof candidate.senderNick === 'string' &&
+    typeof candidate.robotCode === 'string' &&
+    typeof candidate.text?.content === 'string'
+  )
+}
+
 export function normalizeDingTalkRobotMessage(message: RobotMessage): NormalizedDingTalkMessage | undefined {
   if (message.msgtype !== 'text') {
     return undefined
@@ -47,28 +71,42 @@ export function normalizeDingTalkRobotMessage(message: RobotMessage): Normalized
 export function createDingTalkStreamAdapter(deps: DingTalkStreamAdapterDeps) {
   return {
     async onEvent(message: DWClientDownStream): Promise<EventAckData> {
+      const payload = JSON.parse(message.data) as unknown
+
       console.info('[dingtalk-stream] event received', {
         topic: message.headers.topic,
         streamMessageId: message.headers.messageId,
       })
 
-      if (message.headers.topic !== TOPIC_ROBOT) {
+      const robotPayload = isRobotTextPayload(payload) ? payload : undefined
+
+      if (message.headers.topic !== TOPIC_ROBOT && !robotPayload) {
         return { status: EventAck.SUCCESS }
       }
 
-      const payload = JSON.parse(message.data) as RobotMessage
+      if (!robotPayload) {
+        return { status: EventAck.SUCCESS }
+      }
+
+      if (message.headers.topic !== TOPIC_ROBOT) {
+        console.info('[dingtalk-stream] accepting fallback robot topic', {
+          topic: message.headers.topic,
+          streamMessageId: message.headers.messageId,
+        })
+      }
+
       console.info('[dingtalk-stream] robot payload', {
-        msgId: payload.msgId,
-        msgtype: payload.msgtype,
-        conversationId: payload.conversationId,
-        senderStaffId: payload.senderStaffId,
-        robotCode: payload.robotCode,
+        msgId: robotPayload.msgId,
+        msgtype: robotPayload.msgtype,
+        conversationId: robotPayload.conversationId,
+        senderStaffId: robotPayload.senderStaffId,
+        robotCode: robotPayload.robotCode,
       })
-      const normalized = normalizeDingTalkRobotMessage(payload)
+      const normalized = normalizeDingTalkRobotMessage(robotPayload)
       if (!normalized) {
         console.info('[dingtalk-stream] ignored non-text message', {
-          msgId: payload.msgId,
-          msgtype: payload.msgtype,
+          msgId: robotPayload.msgId,
+          msgtype: robotPayload.msgtype,
         })
         return { status: EventAck.SUCCESS }
       }
@@ -98,6 +136,15 @@ export function createDingTalkStreamAdapter(deps: DingTalkStreamAdapterDeps) {
   }
 }
 
+export function registerDingTalkCallbackListeners(
+  client: Pick<DWClient, 'registerCallbackListener'>,
+  callback: (message: DWClientDownStream) => void,
+): void {
+  for (const topic of FALLBACK_ROBOT_TOPICS) {
+    client.registerCallbackListener(topic, callback)
+  }
+}
+
 export async function startDingTalkStream(params: {
   config: AppConfig
   submit: DingTalkIntakeSubmitter
@@ -119,10 +166,11 @@ export async function startDingTalkStream(params: {
   console.info('[dingtalk-stream] starting client', {
     clientId: config.directDingtalkAppKey,
     enabled: config.directDingtalkStreamEnabled,
+    callbackTopics: [...FALLBACK_ROBOT_TOPICS],
   })
   const adapter = createDingTalkStreamAdapter({ submit, notify })
 
-  client.registerCallbackListener(TOPIC_ROBOT, (message) => {
+  registerDingTalkCallbackListeners(client, (message) => {
     void adapter.onEvent(message).catch((error) => {
       console.error('[dingtalk-stream] failed to handle event', {
         error: error instanceof Error ? error.message : String(error),

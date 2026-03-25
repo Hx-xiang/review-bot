@@ -30,6 +30,29 @@ const REVIEW_RETRY_LATER = 'review 提交失败，请稍后重试。'
 const HOST_CACHE_TTL_MS = 5 * 60 * 1000
 let allowedHostsCache: { hosts: string[]; expiresAt: number } = { hosts: [], expiresAt: 0 }
 
+class ReviewSubmissionError extends Error {
+  constructor(
+    message: string,
+    public readonly details: Record<string, unknown>,
+    options?: { cause?: unknown },
+  ) {
+    super(message, options)
+    this.name = 'ReviewSubmissionError'
+  }
+}
+
+function describeError(error: unknown): { error: string; cause?: string } {
+  if (error instanceof Error) {
+    const details: { error: string; cause?: string } = { error: error.message }
+    if ('cause' in error && error.cause) {
+      details.cause = error.cause instanceof Error ? error.cause.message : String(error.cause)
+    }
+    return details
+  }
+
+  return { error: String(error) }
+}
+
 function addHost(target: Set<string>, value?: string) {
   if (!value) return
   try {
@@ -129,11 +152,31 @@ async function submitReviewTask(
     const mr = await client.getMergeRequest(projectPath, iid)
     headSha = mr.sha
   } catch (error) {
+    console.error('[intake] gitlab merge request lookup failed', {
+      stage: 'gitlab.getMergeRequest',
+      mrUrl: cmd.mrUrl,
+      projectPath,
+      mrIid: iid,
+      ...describeError(error),
+    })
     return { replyText: mapGitLabErrorToReply(error as Error) }
   }
 
   const key = extractKey(cmd.mrUrl, headSha)
-  const existing = await repo.findByKey(key)
+  let existing
+  try {
+    existing = await repo.findByKey(key)
+  } catch (error) {
+    throw new ReviewSubmissionError('taskRepo.findByKey failed', {
+      stage: 'taskRepo.findByKey',
+      mrUrl: cmd.mrUrl,
+      projectPath,
+      mrIid: iid,
+      headSha,
+      key,
+    }, { cause: error })
+  }
+
   if (existing) {
     if (existing.status === 'queued' || existing.status === 'running') {
       return {
@@ -144,22 +187,60 @@ async function submitReviewTask(
     }
 
     if (existing.status === 'failed') {
-      await repo.deleteByKey(key)
+      try {
+        await repo.deleteByKey(key)
+      } catch (error) {
+        throw new ReviewSubmissionError('taskRepo.deleteByKey failed', {
+          stage: 'taskRepo.deleteByKey',
+          mrUrl: cmd.mrUrl,
+          projectPath,
+          mrIid: iid,
+          headSha,
+          key,
+          existingTaskId: existing.id,
+          existingStatus: existing.status,
+        }, { cause: error })
+      }
     }
 
     if (existing.status === 'success') {
-      await repo.deleteByKey(key)
+      try {
+        await repo.deleteByKey(key)
+      } catch (error) {
+        throw new ReviewSubmissionError('taskRepo.deleteByKey failed', {
+          stage: 'taskRepo.deleteByKey',
+          mrUrl: cmd.mrUrl,
+          projectPath,
+          mrIid: iid,
+          headSha,
+          key,
+          existingTaskId: existing.id,
+          existingStatus: existing.status,
+        }, { cause: error })
+      }
     }
   }
 
-  const task = await repo.createTask({
-    mrUrl: cmd.mrUrl,
-    key,
-    projectPath,
-    mrIid: iid,
-    headSha,
-    senderContext,
-  })
+  let task
+  try {
+    task = await repo.createTask({
+      mrUrl: cmd.mrUrl,
+      key,
+      projectPath,
+      mrIid: iid,
+      headSha,
+      senderContext,
+    })
+  } catch (error) {
+    throw new ReviewSubmissionError('taskRepo.createTask failed', {
+      stage: 'taskRepo.createTask',
+      mrUrl: cmd.mrUrl,
+      projectPath,
+      mrIid: iid,
+      headSha,
+      key,
+    }, { cause: error })
+  }
 
   return {
     replyText: REVIEW_ACCEPTED_ACK,
@@ -191,7 +272,8 @@ export function createMessageIntakeService(deps: MessageIntakeServiceDeps) {
         allowedHosts = await resolveAllowedHosts(repositories, config)
       } catch (error) {
         console.error('[intake] failed to resolve allowed hosts', {
-          error: error instanceof Error ? error.message : String(error),
+          stage: 'settingsRepo.getSetting',
+          ...describeError(error),
         })
         result = { replyText: REVIEW_RETRY_LATER }
         if (input.messageId) {
@@ -231,7 +313,8 @@ export function createMessageIntakeService(deps: MessageIntakeServiceDeps) {
         result = await submitReviewTask(cmd, repositories.taskRepo, repositories, client, input.senderContext)
       } catch (error) {
         console.error('[intake] review submission failed', {
-          error: error instanceof Error ? error.message : String(error),
+          ...(error instanceof ReviewSubmissionError ? error.details : { action: cmd.action, mrUrl: cmd.mrUrl }),
+          ...describeError(error),
         })
         result = { replyText: REVIEW_RETRY_LATER }
       }

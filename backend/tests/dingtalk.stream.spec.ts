@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { EventAck, TOPIC_ROBOT, type DWClientDownStream, type RobotTextMessage } from 'dingtalk-stream'
-import { createDingTalkStreamAdapter } from '../src/dingtalk/stream.js'
+import { EventAck, TOPIC_ROBOT, type DWClient, type DWClientDownStream, type RobotTextMessage } from 'dingtalk-stream'
+import { createDingTalkStreamAdapter, registerDingTalkCallbackListeners } from '../src/dingtalk/stream.js'
 
 function makeRobotTextMessage(overrides: Partial<RobotTextMessage> = {}): RobotTextMessage {
   return {
@@ -39,6 +39,16 @@ function makeDownstream(message: RobotTextMessage): DWClientDownStream {
       topic: TOPIC_ROBOT,
     },
     data: JSON.stringify(message),
+  }
+}
+
+function makeDownstreamWithTopic(message: RobotTextMessage, topic: string): DWClientDownStream {
+  return {
+    ...makeDownstream(message),
+    headers: {
+      ...makeDownstream(message).headers,
+      topic,
+    },
   }
 }
 
@@ -109,5 +119,47 @@ describe('dingtalk stream adapter', () => {
     expect(ack).toEqual({ status: EventAck.SUCCESS })
     expect(submit).not.toHaveBeenCalled()
     expect(notify).not.toHaveBeenCalled()
+  })
+
+  it('still processes robot-like text payloads when topic differs from TOPIC_ROBOT', async () => {
+    const submit = vi.fn().mockResolvedValue({
+      duplicate: false,
+      replyText: '已收到，正在处理，请稍候。',
+      taskId: 'task-001',
+      mrUrl: 'https://git-web.shulex-tech.com/group/repo/-/merge_requests/1',
+    })
+    const notify = vi.fn().mockResolvedValue(undefined)
+    const adapter = createDingTalkStreamAdapter({ submit, notify })
+
+    const ack = await adapter.onEvent(
+      makeDownstreamWithTopic(
+        makeRobotTextMessage(),
+        '/v1.0/im/bot/messages/receive',
+      ),
+    )
+
+    expect(ack).toEqual({ status: EventAck.SUCCESS })
+    expect(submit).toHaveBeenCalledWith(expect.objectContaining({
+      text: 'review https://git-web.shulex-tech.com/group/repo/-/merge_requests/1',
+      messageId: 'msg-001',
+    }))
+    expect(notify).toHaveBeenCalledTimes(1)
+  })
+
+  it('registers multiple candidate robot callback topics', () => {
+    const registeredTopics: string[] = []
+    const client: Pick<DWClient, 'registerCallbackListener'> = {
+      registerCallbackListener(topic: string, _callback: (message: DWClientDownStream) => void) {
+        registeredTopics.push(topic)
+        return this as unknown as DWClient
+      },
+    }
+
+    registerDingTalkCallbackListeners(client, vi.fn())
+
+    expect(registeredTopics).toEqual([
+      TOPIC_ROBOT,
+      '/v1.0/im/bot/messages/receive',
+    ])
   })
 })

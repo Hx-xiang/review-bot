@@ -61,6 +61,66 @@ beforeEach(() => {
 })
 
 describe('handleMessage MVP behavior', () => {
+  it('logs detailed context when gitlab merge request lookup fails unexpectedly', async () => {
+    const mrUrl = 'https://git-web.shulex-tech.com/mygroup/myrepo/-/merge_requests/42'
+    mockParseCommand.mockReturnValue({ action: 'review', mrUrl })
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    const result = await handleMessage(mrUrl, {
+      repo: makeRepo(),
+      repositories,
+      client: makeClient({
+        getMergeRequest: vi.fn().mockRejectedValue(new Error('dial tcp: connect ECONNREFUSED')),
+      }),
+      config,
+      sendReply,
+    })
+
+    expect(result.replyText).toBe('review 提交失败，请稍后重试。')
+    expect(consoleError).toHaveBeenCalledWith(
+      '[intake] gitlab merge request lookup failed',
+      expect.objectContaining({
+        stage: 'gitlab.getMergeRequest',
+        mrUrl,
+        projectPath: 'mygroup/myrepo',
+        mrIid: 42,
+        error: 'dial tcp: connect ECONNREFUSED',
+      }),
+    )
+  })
+
+  it('logs detailed context when task persistence fails unexpectedly', async () => {
+    const mrUrl = 'https://git-web.shulex-tech.com/mygroup/myrepo/-/merge_requests/42'
+    mockParseCommand.mockReturnValue({ action: 'review', mrUrl })
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    const result = await handleMessage(mrUrl, {
+      repo: makeRepo({
+        createTask: vi.fn().mockRejectedValue(new Error('connect ETIMEDOUT')),
+      }),
+      repositories,
+      client: makeClient({
+        getMergeRequest: vi.fn().mockResolvedValue({ sha: 'abc123' }),
+      }),
+      config,
+      sendReply,
+    })
+
+    expect(result.replyText).toBe('review 提交失败，请稍后重试。')
+    expect(consoleError).toHaveBeenCalledWith(
+      '[intake] review submission failed',
+      expect.objectContaining({
+        stage: 'taskRepo.createTask',
+        mrUrl,
+        projectPath: 'mygroup/myrepo',
+        mrIid: 42,
+        headSha: 'abc123',
+        error: 'taskRepo.createTask failed',
+        cause: 'connect ETIMEDOUT',
+      }),
+    )
+  })
+
   it('returns immediate ack with mr url when a review task is accepted', async () => {
     const mrUrl = 'https://git-web.shulex-tech.com/mygroup/myrepo/-/merge_requests/42'
     mockParseCommand.mockReturnValue({ action: 'review', mrUrl })
