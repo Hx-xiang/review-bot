@@ -44,6 +44,15 @@ export async function registerRoutes(app: FastifyInstance, services: AppServices
         hasSessionWebhook: Boolean(senderContext?.sessionWebhook),
         sessionWebhookExpiredAt: senderContext?.sessionWebhookExpiredAt,
       })
+
+      if (services.runTaskNow) {
+        void services.runTaskNow(result.taskId).catch((error) => {
+          console.error('[worker-runner] immediate trigger failed', {
+            taskId: result.taskId,
+            error: error instanceof Error ? error.message : String(error),
+          })
+        })
+      }
     }
 
     if (senderContext?.conversationId && result.taskId) {

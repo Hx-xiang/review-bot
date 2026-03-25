@@ -8,7 +8,7 @@ vi.mock('../src/review/worker.js', () => ({
   runReview: runReviewMock,
 }))
 
-import { startWorkerRunner } from '../src/worker-runner.js'
+import { runQueuedTaskById, startWorkerRunner } from '../src/worker-runner.js'
 import type { TaskRepo } from '../src/store/taskRepo.js'
 
 function makeRepo() {
@@ -69,6 +69,52 @@ describe('worker runner failure observability', () => {
     )
 
     consoleError.mockRestore()
+  })
+
+  it('can execute a queued task immediately by task id', async () => {
+    const repo = {
+      getTask: vi.fn().mockResolvedValue({
+        id: 'task-now',
+        status: 'queued',
+        mrUrl: 'https://git-web.shulex-tech.com/group/repo/-/merge_requests/34',
+        senderContext: { conversationId: 'conv-1', staffId: 'staff-1' },
+      }),
+      updateStatus: vi.fn().mockResolvedValue(undefined),
+    } as unknown as TaskRepo
+    const client = {} as any
+    const sendReply = vi.fn().mockResolvedValue(undefined)
+    runReviewMock.mockResolvedValue({
+      summary: 'Immediate run succeeded.',
+      blocking_findings: [],
+      suggestions: [],
+      findings: [],
+      checks: { lint: 'pass', typecheck: 'pass', unit: 'pass' },
+    })
+
+    const handled = await runQueuedTaskById({
+      repo,
+      client,
+      config: {
+        openrouterApiKey: 'test-key',
+        gitlabCommentMode: 'off',
+      } as any,
+      sendReply,
+    }, 'task-now')
+
+    expect(handled).toBe(true)
+    expect(repo.updateStatus).toHaveBeenNthCalledWith(1, 'task-now', 'running')
+    expect(repo.updateStatus).toHaveBeenNthCalledWith(
+      2,
+      'task-now',
+      'success',
+      expect.objectContaining({
+        summary: 'Immediate run succeeded.',
+      }),
+    )
+    expect(sendReply).toHaveBeenCalledWith(
+      expect.stringContaining('✅ Review 完成 (task: task-now)'),
+      expect.any(Object),
+    )
   })
 
   it('falls back invalid diff findings into the overview summary instead of failing the task', async () => {

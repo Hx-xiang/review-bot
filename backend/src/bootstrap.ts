@@ -12,6 +12,7 @@ export interface AppServices {
   repositories: ReviewRepositories
   client: ConfigurableGitLabClient
   notify: NotificationSender
+  runTaskNow?: (taskId: string) => Promise<boolean>
   close(): Promise<void>
 }
 
@@ -25,6 +26,7 @@ export async function createAppServices(env: Record<string, string | undefined> 
     repositories,
     client: new ConfigurableGitLabClient(config, repositories.settingsRepo),
     notify: createDingTalkNotifier(config),
+    runTaskNow: undefined,
     async close() {
       await pool.end()
     },

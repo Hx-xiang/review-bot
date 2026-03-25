@@ -4,7 +4,7 @@ import { createMessageIntakeService } from './intake/messageService.js'
 import { startDingTalkStream } from './dingtalk/stream.js'
 import type { GitLabClient } from './gitlab/client.js'
 import { startServer } from './server.js'
-import { startWorkerRunner } from './worker-runner.js'
+import { runQueuedTaskById, startWorkerRunner } from './worker-runner.js'
 
 const services = await createAppServices(process.env)
 const directIntakeService = createMessageIntakeService({
@@ -13,6 +13,14 @@ const directIntakeService = createMessageIntakeService({
   config: services.config,
   parse: parseReviewCommand,
 })
+const runTaskNow = async (taskId: string) => runQueuedTaskById({
+  repo: services.repositories.taskRepo,
+  client: services.client as unknown as GitLabClient,
+  config: services.config,
+  sendReply: services.notify,
+}, taskId)
+
+services.runTaskNow = runTaskNow
 
 startWorkerRunner({
   repo: services.repositories.taskRepo,
@@ -26,7 +34,18 @@ startWorkerRunner({
 
 startDingTalkStream({
   config: services.config,
-  submit: (input) => directIntakeService.submit(input),
+  submit: async (input) => {
+    const result = await directIntakeService.submit(input)
+    if (!result.duplicate && result.taskId) {
+      void runTaskNow(result.taskId).catch((error) => {
+        console.error('[worker-runner] immediate trigger failed', {
+          taskId: result.taskId,
+          error: error instanceof Error ? error.message : String(error),
+        })
+      })
+    }
+    return result
+  },
   notify: services.notify,
 }).catch((error) => {
   console.error(error)
