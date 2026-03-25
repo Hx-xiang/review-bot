@@ -268,4 +268,130 @@ describe('runReview', () => {
     expect(result.suggestions).toEqual([])
     expect(result.findings).toEqual([])
   })
+
+  it('parses JSON5-style model output as a fallback', async () => {
+    const client = makeMockClient()
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        choices: [{
+          message: {
+            content: `{
+              summary: 'JSON5 fallback',
+              blocking_findings: [],
+              suggestions: [],
+              findings: [],
+            }`,
+          },
+        }],
+      }),
+    })
+
+    const result = await runReview(client, 'group/repo', 9, '', config)
+
+    expect(result.summary).toBe('JSON5 fallback')
+    expect(result.blocking_findings).toEqual([])
+    expect(result.suggestions).toEqual([])
+    expect(result.findings).toEqual([])
+  })
+
+  it('extracts and parses the first JSON object when the model adds wrapper text', async () => {
+    const client = makeMockClient()
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        choices: [{
+          message: {
+            content: `下面是结果：
+
+\`\`\`json
+{"summary":"Wrapped object","blocking_findings":[],"suggestions":[],"findings":[]}
+\`\`\`
+
+请按需使用。`,
+          },
+        }],
+      }),
+    })
+
+    const result = await runReview(client, 'group/repo', 10, '', config)
+
+    expect(result.summary).toBe('Wrapped object')
+    expect(result.blocking_findings).toEqual([])
+    expect(result.suggestions).toEqual([])
+    expect(result.findings).toEqual([])
+  })
+
+  it('repairs malformed model JSON with a follow-up OpenRouter request', async () => {
+    const client = makeMockClient()
+    mockFetch
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          choices: [{
+            message: {
+              content: '{"summary":"broken "json"","blocking_findings":[],"suggestions":[],"findings":[]}',
+            },
+          }],
+        }),
+      })
+      .mockResolvedValueOnce(makeOpenRouterResponse({
+        summary: 'Recovered via repair',
+        blocking_findings: [],
+        suggestions: [],
+        findings: [],
+      }))
+
+    const result = await runReview(client, 'group/repo', 11, '', config)
+
+    expect(result.summary).toBe('Recovered via repair')
+    expect(result.blocking_findings).toEqual([])
+    expect(result.suggestions).toEqual([])
+    expect(result.findings).toEqual([])
+    expect(mockFetch).toHaveBeenCalledTimes(2)
+  })
+
+  it('retries JSON repair when the first repaired payload is still malformed', async () => {
+    const client = makeMockClient()
+    mockFetch
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          choices: [{
+            message: {
+              content: '{"summary":"broken "json"","blocking_findings":[],"suggestions":[],"findings":[]}',
+            },
+          }],
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          choices: [{
+            message: {
+              content: '{"summary":"still broken "json"","blocking_findings":[],"suggestions":[],"findings":[]}',
+            },
+          }],
+        }),
+      })
+      .mockResolvedValueOnce(makeOpenRouterResponse({
+        summary: 'Recovered on second repair',
+        blocking_findings: [],
+        suggestions: [],
+        findings: [],
+      }))
+
+    const result = await runReview(client, 'group/repo', 12, '', config)
+
+    expect(result.summary).toBe('Recovered on second repair')
+    expect(result.blocking_findings).toEqual([])
+    expect(result.suggestions).toEqual([])
+    expect(result.findings).toEqual([])
+    expect(mockFetch).toHaveBeenCalledTimes(3)
+  })
 })
