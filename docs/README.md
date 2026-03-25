@@ -16,7 +16,9 @@
    第一阶段落地方案：接口、表结构、worker 改造切点。
 6. `architecture/review-control-plane-design.md`
    后台功能、控制面 API、配置快照和页面结构设计。
-7. `runbook.md`
+7. `architecture/review-modes-webui-design.md`
+   基于现有 webUI 的 API Review / 深度 Review 页面与交互设计。
+8. `runbook.md`
    本地运行、环境变量、常见故障排查。
 
 ## 目录说明
