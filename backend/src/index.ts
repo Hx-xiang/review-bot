@@ -1,10 +1,16 @@
 import { createAppServices } from './bootstrap.js'
+import { installProcessLogMirroring, resolveDefaultLogDir } from './logging/fileLogger.js'
 import { parseReviewCommand } from './intake/command.js'
 import { createMessageIntakeService } from './intake/messageService.js'
 import { startDingTalkStream } from './dingtalk/stream.js'
 import type { GitLabClient } from './gitlab/client.js'
 import { startServer } from './server.js'
 import { runQueuedTaskById, startWorkerRunner } from './worker-runner.js'
+
+installProcessLogMirroring()
+console.info('[logging] file persistence enabled', {
+  logDir: resolveDefaultLogDir(),
+})
 
 const services = await createAppServices(process.env)
 const directIntakeService = createMessageIntakeService({
