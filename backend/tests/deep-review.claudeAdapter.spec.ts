@@ -1,0 +1,110 @@
+import { describe, expect, it, vi } from 'vitest'
+import { createClaudeCodeAdapter, DeepReviewError } from '../src/deep-review/claudeAdapter.js'
+
+const baseContext = {
+  mrUrl: 'https://gitlab.example.com/group/repo/-/merge_requests/1',
+  mrTitle: 'Test deep review',
+  projectPath: 'group/repo',
+  mrIid: 1,
+  sourceBranch: 'feature/foo',
+  targetBranch: 'main',
+  baseSha: 'base123',
+  headSha: 'head123',
+  mergeBaseSha: 'merge123',
+  workspacePath: '/tmp/deep-review-1',
+  changedFiles: ['src/foo.ts'],
+  allowedCommands: ['git diff --stat'],
+} as const
+
+describe('createClaudeCodeAdapter', () => {
+  it('accepts valid JSON output', async () => {
+    const adapter = createClaudeCodeAdapter({
+      runCommand: vi.fn().mockResolvedValue({
+        exitCode: 0,
+        stdout: JSON.stringify({
+          summary: '发现一个高风险问题',
+          riskLevel: 'high',
+          overallConfidence: 'high',
+          findings: [
+            {
+              severity: 'high',
+              category: 'correctness',
+              title: '空值判断缺失',
+              filePath: 'src/foo.ts',
+              line: 12,
+              evidence: '这里直接访问了可能为 null 的对象属性。',
+              suggestion: '先校验对象是否存在，再继续读取字段。',
+            },
+          ],
+        }),
+        stderr: '',
+      }),
+    })
+
+    await expect(adapter.run(baseContext)).resolves.toEqual(expect.objectContaining({
+      riskLevel: 'high',
+      overallConfidence: 'high',
+      findings: [
+        expect.objectContaining({
+          title: '空值判断缺失',
+        }),
+      ],
+    }))
+  })
+
+  it('maps invalid json output to claude_invalid_json', async () => {
+    const adapter = createClaudeCodeAdapter({
+      runCommand: vi.fn().mockResolvedValue({
+        exitCode: 0,
+        stdout: 'not json',
+        stderr: '',
+      }),
+    })
+
+    await expect(adapter.run(baseContext)).rejects.toMatchObject({
+      code: 'claude_invalid_json',
+    })
+  })
+
+  it('maps schema violations to claude_schema_invalid', async () => {
+    const adapter = createClaudeCodeAdapter({
+      runCommand: vi.fn().mockResolvedValue({
+        exitCode: 0,
+        stdout: JSON.stringify({
+          summary: '缺少必须字段',
+          findings: [],
+        }),
+        stderr: '',
+      }),
+    })
+
+    await expect(adapter.run(baseContext)).rejects.toMatchObject({
+      code: 'claude_schema_invalid',
+    })
+  })
+
+  it('maps non-zero exit to claude_exit_nonzero', async () => {
+    const adapter = createClaudeCodeAdapter({
+      runCommand: vi.fn().mockResolvedValue({
+        exitCode: 1,
+        stdout: '',
+        stderr: 'permission denied',
+      }),
+    })
+
+    await expect(adapter.run(baseContext)).rejects.toMatchObject({
+      code: 'claude_exit_nonzero',
+      message: expect.stringContaining('permission denied'),
+    })
+  })
+
+  it('preserves explicit DeepReviewError failures like timeouts', async () => {
+    const adapter = createClaudeCodeAdapter({
+      runCommand: vi.fn().mockRejectedValue(new DeepReviewError('claude_timeout', 'timed out')),
+    })
+
+    await expect(adapter.run(baseContext)).rejects.toMatchObject({
+      code: 'claude_timeout',
+    })
+  })
+})

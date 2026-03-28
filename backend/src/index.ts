@@ -24,6 +24,7 @@ const runTaskNow = async (taskId: string) => runQueuedTaskById({
   client: services.client as unknown as GitLabClient,
   config: services.config,
   sendReply: services.notify,
+  deepReviewNotify: services.notifyStrict,
 }, taskId)
 
 services.runTaskNow = runTaskNow
@@ -33,6 +34,7 @@ startWorkerRunner({
   client: services.client as unknown as GitLabClient,
   config: services.config,
   sendReply: services.notify,
+  deepReviewNotify: services.notifyStrict,
 }).catch((error) => {
   console.error(error)
   process.exit(1)

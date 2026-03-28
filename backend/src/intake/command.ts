@@ -1,11 +1,17 @@
-export type ParsedReviewCommand = {
-  action: 'review'
-  mrUrl: string
-}
+export type ParsedReviewCommand =
+  | {
+      action: 'review'
+      mrUrl: string
+    }
+  | {
+      action: 'deep_review'
+      mrUrl: string
+    }
 
 const URL_RE = /https?:\/\/[^\s，。！？、,]+/g
 const MR_PATH_RE = /^(\/([^/]+\/[^/]+)\/-\/merge_requests\/(\d+))(?:\/.*)?$/
 const REVIEW_PREFIX_RE = /^review\s+/i
+const DEEP_REVIEW_PREFIX_RE = /^deep\s+review\s+/i
 
 function normalizeHost(input: string): string | null {
   if (!input) return null
@@ -24,7 +30,13 @@ export function parseReviewCommand(text: string, allowedHosts: string[] = []): P
     throw new Error('empty input: command text must not be empty')
   }
 
-  if (!REVIEW_PREFIX_RE.test(trimmed)) {
+  const action = DEEP_REVIEW_PREFIX_RE.test(trimmed)
+    ? 'deep_review'
+    : REVIEW_PREFIX_RE.test(trimmed)
+      ? 'review'
+      : null
+
+  if (!action) {
     throw new Error('unsupported command')
   }
 
@@ -51,7 +63,7 @@ export function parseReviewCommand(text: string, allowedHosts: string[] = []): P
 
   const canonicalPath = match[1]!
   return {
-    action: 'review',
+    action,
     mrUrl: `${parsed.protocol}//${parsed.host}${canonicalPath}`,
   }
 }

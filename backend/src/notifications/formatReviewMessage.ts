@@ -7,6 +7,38 @@ function formatChecks(checksLine: string): string[] {
   return matches.map(([, key, value]) => `- ${key}: ${value}`)
 }
 
+function formatDeepReviewSuccessMessage(message: string): string | null {
+  if (!message.includes('Deep Review 完成')) return null
+
+  const summaryMatch = message.match(/摘要:\s*([^\n]+)/)
+  const riskMatch = message.match(/风险:\s*([^\n]+)/)
+  const confidenceMatch = message.match(/置信度:\s*([^\n]+)/)
+  const findingCountMatch = message.match(/问题:\s*(\d+)\s*条/)
+  const findingsSectionMatch = message.match(/问题:\s*\d+\s*条\s*([\s\S]*)$/)
+
+  const findings = findingsSectionMatch?.[1]
+    ?.split('\n')
+    .map((item) => item.trim())
+    .filter(Boolean)
+    ?? []
+
+  return [
+    '# Deep Review 完成',
+    '',
+    '**摘要**',
+    `- ${summaryMatch?.[1]?.trim() || '无'}`,
+    '',
+    '**风险**',
+    `- ${riskMatch?.[1]?.trim() || 'unknown'}`,
+    '',
+    '**置信度**',
+    `- ${confidenceMatch?.[1]?.trim() || 'unknown'}`,
+    '',
+    `**问题（${findingCountMatch?.[1] || '0'}）**`,
+    ...(findings.length > 0 ? findings : ['- 无']),
+  ].join('\n')
+}
+
 function formatSuccessMessage(message: string): string | null {
   if (!message.includes('Review 完成')) return null
 
@@ -68,7 +100,8 @@ function formatFailureMessage(message: string): string | null {
 }
 
 export function formatReviewMessage(message: string): string {
-  return formatSuccessMessage(message)
+  return formatDeepReviewSuccessMessage(message)
+    ?? formatSuccessMessage(message)
     ?? formatFailureMessage(message)
     ?? message
 }

@@ -12,6 +12,16 @@ describe('parseReviewCommand', () => {
     })
   })
 
+  it('accepts deep review <mr-url>', () => {
+    expect(parseReviewCommand(
+      'deep review https://git-web.shulex-tech.com/group/repo/-/merge_requests/123',
+      ['git-web.shulex-tech.com'],
+    )).toEqual({
+      action: 'deep_review',
+      mrUrl: 'https://git-web.shulex-tech.com/group/repo/-/merge_requests/123',
+    })
+  })
+
   it('normalizes a /diffs url to the canonical mr url', () => {
     expect(parseReviewCommand(
       'review https://git-web.shulex-tech.com/group/repo/-/merge_requests/123/diffs?foo=bar',

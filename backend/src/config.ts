@@ -1,3 +1,6 @@
+import os from 'node:os'
+import path from 'node:path'
+
 export interface AppConfig {
   gitlabBaseUrl: string
   gitlabToken: string
@@ -12,6 +15,20 @@ export interface AppConfig {
   openrouterApiKey?: string
   openrouterModel: string
   databaseUrl: string
+  deepReviewWorkspaceRoot?: string
+  deepReviewWorkspaceTimeoutMs?: number
+  deepReviewRepoBaseUrl?: string
+}
+
+function normalizeDeepReviewRepoBaseUrl(value: string | undefined): string | undefined {
+  const trimmed = value?.trim()
+  if (!trimmed) return undefined
+
+  if (!/^git@[^:]+:$/.test(trimmed)) {
+    throw new Error('DEEP_REVIEW_REPO_BASE_URL must be an SSH base like git@git-ssh.example.com:')
+  }
+
+  return trimmed
 }
 
 export function loadConfig(env: Record<string, string | undefined>): AppConfig {
@@ -46,5 +63,10 @@ export function loadConfig(env: Record<string, string | undefined>): AppConfig {
     openrouterApiKey: env['OPENROUTER_API_KEY'],
     openrouterModel: env['OPENROUTER_MODEL'] || 'anthropic/claude-opus-4.6',
     databaseUrl: env['DATABASE_URL']!,
+    deepReviewWorkspaceRoot: env['DEEP_REVIEW_WORKSPACE_ROOT'] || path.join(os.tmpdir(), 'openclaw-review-deep-workspaces'),
+    deepReviewWorkspaceTimeoutMs: env['DEEP_REVIEW_WORKSPACE_TIMEOUT_MS']
+      ? parseInt(env['DEEP_REVIEW_WORKSPACE_TIMEOUT_MS'], 10)
+      : 15 * 60 * 1000,
+    deepReviewRepoBaseUrl: normalizeDeepReviewRepoBaseUrl(env['DEEP_REVIEW_REPO_BASE_URL']),
   }
 }

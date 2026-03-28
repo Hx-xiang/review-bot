@@ -258,4 +258,36 @@ describe('notification helpers', () => {
 
     expect(fetchMock).toHaveBeenCalledTimes(2)
   })
+
+  it('formats deep review completion messages for dingtalk delivery', async () => {
+    fetchMock.mockResolvedValue(new Response(null, { status: 200 }))
+    const notify = createDingTalkNotifier()
+
+    await notify(
+      '✅ Deep Review 完成 (task: task-deep)\n摘要: 发现一个高风险问题\n风险: high\n置信度: high\n问题: 2 条\n- [high] src/foo.ts:12 空值判断缺失\n- [medium] 缺少回归测试',
+      {
+        staffId: 'staff-01',
+        conversationId: 'conv-01',
+        sessionWebhook: 'https://example.com/hook',
+        sessionWebhookExpiredAt: Date.now() + 60_000,
+      },
+    )
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      'https://example.com/hook',
+      expect.objectContaining({
+        body: JSON.stringify({
+          msgtype: 'markdown',
+          markdown: {
+            title: 'Review Bot',
+            text: '# Deep Review 完成\n\n**摘要**\n- 发现一个高风险问题\n\n**风险**\n- high\n\n**置信度**\n- high\n\n**问题（2）**\n- [high] src/foo.ts:12 空值判断缺失\n- [medium] 缺少回归测试',
+          },
+          at: {
+            atUserIds: ['staff-01'],
+            isAtAll: false,
+          },
+        }),
+      }),
+    )
+  })
 })

@@ -53,6 +53,7 @@ async function buildApp(notify = vi.fn().mockResolvedValue(undefined)): Promise<
     repositories,
     client: client as never,
     notify,
+    notifyStrict: notify,
     close: vi.fn().mockResolvedValue(undefined),
   }
 

@@ -63,4 +63,20 @@ describe('loadConfig', () => {
     const config = loadConfig({ ...BASE_ENV, OPENROUTER_MODEL: 'anthropic/claude-opus-4.6' })
     expect(config.openrouterModel).toBe('anthropic/claude-opus-4.6')
   })
+
+  it('配置 DEEP_REVIEW_REPO_BASE_URL 时要求 ssh 基址格式', () => {
+    expect(() => loadConfig({
+      ...BASE_ENV,
+      DEEP_REVIEW_REPO_BASE_URL: 'https://gitlab.example.com/group/repo.git',
+    })).toThrow('DEEP_REVIEW_REPO_BASE_URL')
+  })
+
+  it('接受 ssh 形式的 DEEP_REVIEW_REPO_BASE_URL', () => {
+    const config = loadConfig({
+      ...BASE_ENV,
+      DEEP_REVIEW_REPO_BASE_URL: 'git@git-ssh.example.com:',
+    })
+
+    expect(config.deepReviewRepoBaseUrl).toBe('git@git-ssh.example.com:')
+  })
 })

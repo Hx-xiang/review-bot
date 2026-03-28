@@ -124,4 +124,98 @@ describe('message intake service', () => {
       }),
     )
   })
+
+  it('creates deep review tasks with snapshot metadata', async () => {
+    const repositories = createMemoryRepositories()
+    const client = {
+      getMergeRequest: vi.fn().mockResolvedValue({
+        sha: 'head-123',
+        source_branch: 'feature/foo',
+        target_branch: 'main',
+      }),
+      getMergeRequestChangesWithDiffRefs: vi.fn().mockResolvedValue({
+        diff_refs: {
+          base_sha: 'base-123',
+          start_sha: 'merge-base-123',
+        },
+      }),
+      postMergeRequestNote: vi.fn(),
+    }
+
+    const service = createMessageIntakeService({
+      repositories,
+      client: client as never,
+      config,
+      parse: vi.fn().mockReturnValue({
+        action: 'deep_review',
+        mrUrl: 'https://git-web.shulex-tech.com/group/repo/-/merge_requests/1',
+      } as never),
+    })
+
+    const result = await service.submit({
+      text: 'deep review https://git-web.shulex-tech.com/group/repo/-/merge_requests/1',
+    })
+
+    expect(result).toEqual({
+      duplicate: false,
+      replyText: '已收到，正在处理，请稍候。',
+      taskId: expect.any(String),
+      mrUrl: 'https://git-web.shulex-tech.com/group/repo/-/merge_requests/1',
+    })
+
+    const task = await repositories.taskRepo.getTask(result.taskId!)
+    expect(task).toEqual(expect.objectContaining({
+      taskType: 'deep_review',
+      sourceBranch: 'feature/foo',
+      targetBranch: 'main',
+      headSha: 'head-123',
+      baseSha: 'base-123',
+      mergeBaseSha: 'merge-base-123',
+    }))
+  })
+
+  it('does not deduplicate deep review against a normal review task with the same sha', async () => {
+    const repositories = createMemoryRepositories()
+    const reviewTask = await repositories.taskRepo.createTask({
+      mrUrl: 'https://git-web.shulex-tech.com/group/repo/-/merge_requests/1',
+      key: 'review:group/repo:1:head-123',
+      taskType: 'review',
+      projectPath: 'group/repo',
+      mrIid: 1,
+      headSha: 'head-123',
+    })
+
+    const client = {
+      getMergeRequest: vi.fn().mockResolvedValue({
+        sha: 'head-123',
+        source_branch: 'feature/foo',
+        target_branch: 'main',
+      }),
+      getMergeRequestChangesWithDiffRefs: vi.fn().mockResolvedValue({
+        diff_refs: {
+          base_sha: 'base-123',
+          start_sha: 'merge-base-123',
+        },
+      }),
+    }
+
+    const service = createMessageIntakeService({
+      repositories,
+      client: client as never,
+      config,
+      parse: vi.fn().mockReturnValue({
+        action: 'deep_review',
+        mrUrl: 'https://git-web.shulex-tech.com/group/repo/-/merge_requests/1',
+      } as never),
+    })
+
+    const result = await service.submit({
+      text: 'deep review https://git-web.shulex-tech.com/group/repo/-/merge_requests/1',
+    })
+
+    expect(result.taskId).toBeDefined()
+    expect(result.taskId).not.toBe(reviewTask.id)
+    const tasks = await repositories.taskRepo.listTasks()
+    expect(tasks.map((task) => task.taskType).sort()).toEqual(['deep_review', 'review'])
+  })
 })

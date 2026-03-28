@@ -163,7 +163,10 @@ function formatMessage(message: string, senderContext?: SenderContext): string {
   return shouldMention ? `@${mentionId} ${message}` : message
 }
 
-export function createDingTalkNotifier(config: DingTalkApiConfig = {}): NotificationSender {
+export function createDingTalkNotifier(
+  config: DingTalkApiConfig = {},
+  options: { rethrowErrors?: boolean } = {},
+): NotificationSender {
   return async (message, senderContext) => {
     const target = resolveTarget(senderContext)
     const visibleMessage = formatReviewMessage(message)
@@ -206,6 +209,9 @@ export function createDingTalkNotifier(config: DingTalkApiConfig = {}): Notifica
       })
     } catch (error) {
       console.error('[notify] failed:', error)
+      if (options.rethrowErrors) {
+        throw error
+      }
     }
   }
 }

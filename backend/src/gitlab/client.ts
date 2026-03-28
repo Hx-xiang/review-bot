@@ -9,6 +9,12 @@ import type {
 
 export type { DiffNoteInput, MergeRequest, MRChange } from './types.js'
 
+export interface MergeRequestSummary {
+  mergeRequest: MergeRequest
+  changes: MRChange[]
+  diffRefs: MergeRequestChangesResponse['diff_refs']
+}
+
 const RETRYABLE_HTTP_STATUS = new Set([429, 500, 502, 503, 504])
 const MAX_FETCH_ATTEMPTS = 3
 
@@ -83,6 +89,19 @@ export class GitLabClient {
     const url = `${this.projectUrl(projectPath)}/merge_requests/${iid}/changes`
     const res = await this.request(url)
     return res.json() as Promise<MergeRequestChangesResponse>
+  }
+
+  async getMergeRequestSummary(projectPath: string, iid: number): Promise<MergeRequestSummary> {
+    const [mergeRequest, changesResponse] = await Promise.all([
+      this.getMergeRequest(projectPath, iid),
+      this.getMergeRequestChangesWithDiffRefs(projectPath, iid),
+    ])
+
+    return {
+      mergeRequest,
+      changes: changesResponse.changes,
+      diffRefs: changesResponse.diff_refs,
+    }
   }
 
   async postMergeRequestNote(projectPath: string, iid: number, body: string): Promise<void> {
@@ -225,6 +244,10 @@ export class ConfigurableGitLabClient {
 
   async getMergeRequestChangesWithDiffRefs(projectPath: string, iid: number): Promise<MergeRequestChangesResponse> {
     return this.withClient(client => client.getMergeRequestChangesWithDiffRefs(projectPath, iid))
+  }
+
+  async getMergeRequestSummary(projectPath: string, iid: number): Promise<MergeRequestSummary> {
+    return this.withClient(client => client.getMergeRequestSummary(projectPath, iid))
   }
 
   async postMergeRequestNote(projectPath: string, iid: number, body: string): Promise<void> {

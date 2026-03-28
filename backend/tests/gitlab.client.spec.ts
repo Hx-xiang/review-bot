@@ -70,6 +70,60 @@ describe('GitLabClient', () => {
     })
   })
 
+  describe('getMergeRequestSummary', () => {
+    it('returns MR metadata and changes together', async () => {
+      mockFetch
+        .mockResolvedValueOnce({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            iid: 42,
+            title: 'Test MR',
+            state: 'opened',
+            author: { name: 'Alice', username: 'alice' },
+            sha: 'abc123',
+            source_branch: 'feature/foo',
+            target_branch: 'main',
+            web_url: 'https://gitlab.example.com/group/repo/-/merge_requests/42',
+          }),
+        })
+        .mockResolvedValueOnce({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            diff_refs: {
+              base_sha: 'base123',
+              start_sha: 'start123',
+              head_sha: 'head123',
+            },
+            changes: [
+              {
+                old_path: 'src/foo.ts',
+                new_path: 'src/foo.ts',
+                diff: '@@ -1 +1 @@\n-old\n+new\n',
+                new_file: false,
+                deleted_file: false,
+                renamed_file: false,
+              },
+            ],
+          }),
+        })
+
+      const summary = await client.getMergeRequestSummary(projectPath, 42)
+
+      expect(summary.mergeRequest.title).toBe('Test MR')
+      expect(summary.mergeRequest.sha).toBe('abc123')
+      expect(summary.diffRefs).toEqual({
+        base_sha: 'base123',
+        start_sha: 'start123',
+        head_sha: 'head123',
+      })
+      expect(summary.changes).toHaveLength(1)
+      expect(summary.changes[0].new_path).toBe('src/foo.ts')
+      expect(mockFetch).toHaveBeenCalledTimes(2)
+    })
+  })
+
   describe('postMergeRequestDiffNote', () => {
     it('posts a diff discussion when file and line match the current MR diff', async () => {
       mockFetch

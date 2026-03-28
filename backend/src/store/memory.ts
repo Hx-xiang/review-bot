@@ -237,10 +237,19 @@ export function createMemoryRepositories(): ReviewRepositories {
         id: crypto.randomUUID(),
         key: input.key,
         status: 'queued',
+        taskType: input.taskType ?? 'review',
         mrUrl: input.mrUrl,
         projectPath: input.projectPath,
         mrIid: input.mrIid,
         headSha: input.headSha,
+        sourceBranch: input.sourceBranch,
+        targetBranch: input.targetBranch,
+        baseSha: input.baseSha,
+        mergeBaseSha: input.mergeBaseSha,
+        reviewStatus: input.reviewStatus ?? 'pending',
+        publishStatus: input.publishStatus ?? 'pending',
+        failureCode: input.failureCode,
+        failureMessage: input.failureMessage,
         senderContext: input.senderContext ? { ...input.senderContext } : undefined,
         createdAt: now,
         updatedAt: now,
@@ -268,6 +277,7 @@ export function createMemoryRepositories(): ReviewRepositories {
 
       await auditRepo.recordEvent(task.id, 'task.created', {
         key: task.key,
+        taskType: task.taskType,
         projectPath: task.projectPath,
         mrIid: task.mrIid,
         headSha: task.headSha,
@@ -288,6 +298,25 @@ export function createMemoryRepositories(): ReviewRepositories {
       task.status = status
       task.updatedAt = Date.now()
       task.result = result ? JSON.parse(JSON.stringify(result)) as object : undefined
+      if (result && typeof result === 'object') {
+        const metadata = result as Record<string, unknown>
+        if (typeof metadata['reviewStatus'] === 'string') {
+          task.reviewStatus = metadata['reviewStatus'] as Task['reviewStatus']
+        }
+        if (typeof metadata['publishStatus'] === 'string') {
+          task.publishStatus = metadata['publishStatus'] as Task['publishStatus']
+        }
+        if (typeof metadata['failureCode'] === 'string') {
+          task.failureCode = metadata['failureCode']
+        } else if (status === 'failed') {
+          task.failureCode = 'unknown'
+        }
+        if (typeof metadata['failureMessage'] === 'string') {
+          task.failureMessage = metadata['failureMessage']
+        }
+      } else if (status === 'failed') {
+        task.failureCode = 'unknown'
+      }
       await auditRepo.recordEvent(id, 'task.status_changed', { status })
     },
 

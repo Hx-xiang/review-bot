@@ -40,6 +40,7 @@ async function buildApp(notify: (message: string, senderContext?: unknown) => Pr
     repositories,
     client: client as never,
     notify: vi.fn(notify),
+    notifyStrict: vi.fn(notify),
     close: vi.fn().mockResolvedValue(undefined),
   }
 

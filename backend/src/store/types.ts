@@ -1,4 +1,7 @@
 export type TaskStatus = 'queued' | 'running' | 'success' | 'failed' | 'stale'
+export type TaskType = 'review' | 'deep_review'
+export type ReviewExecutionStatus = 'pending' | 'running' | 'success' | 'failed'
+export type PublishStatus = 'pending' | 'success' | 'failed' | 'partial'
 
 export interface SenderContext {
   staffId?: string
@@ -13,10 +16,19 @@ export interface Task {
   id: string
   key: string
   status: TaskStatus
+  taskType: TaskType
   mrUrl: string
   projectPath?: string
   mrIid?: number
   headSha?: string
+  sourceBranch?: string
+  targetBranch?: string
+  baseSha?: string
+  mergeBaseSha?: string
+  reviewStatus?: ReviewExecutionStatus
+  publishStatus?: PublishStatus
+  failureCode?: string
+  failureMessage?: string
   result?: object
   senderContext?: SenderContext
   createdAt: number
@@ -26,9 +38,18 @@ export interface Task {
 export interface CreateTaskInput {
   mrUrl: string
   key: string
+  taskType?: TaskType
   projectPath?: string
   mrIid?: number
   headSha?: string
+  sourceBranch?: string
+  targetBranch?: string
+  baseSha?: string
+  mergeBaseSha?: string
+  reviewStatus?: ReviewExecutionStatus
+  publishStatus?: PublishStatus
+  failureCode?: string
+  failureMessage?: string
   senderContext?: SenderContext
 }
 

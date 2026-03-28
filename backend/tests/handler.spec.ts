@@ -73,6 +73,7 @@ describe('handleMessage', () => {
       id: 'task-123',
       key: 'mygroup/myrepo:42:abc123',
       status: 'queued',
+      taskType: 'review',
       mrUrl,
       createdAt: Date.now(),
       updatedAt: Date.now(),
@@ -91,14 +92,15 @@ describe('handleMessage', () => {
     })
 
     expect(client.getMergeRequest).toHaveBeenCalledWith('mygroup/myrepo', 42)
-    expect(repo.createTask).toHaveBeenCalledWith({
+    expect(repo.createTask).toHaveBeenCalledWith(expect.objectContaining({
       mrUrl,
       key: 'mygroup/myrepo:42:abc123',
       projectPath: 'mygroup/myrepo',
       mrIid: 42,
       headSha: 'abc123',
+      taskType: 'review',
       senderContext: undefined,
-    })
+    }))
     expect(result.replyText).toBe('已收到，正在处理，请稍候。')
     expect(result.mrUrl).toBe(mrUrl)
     expect(result.taskId).toBe('task-123')
@@ -116,6 +118,7 @@ describe('handleMessage', () => {
       id: 'task-existing',
       key: 'mygroup/myrepo:42:abc123',
       status: 'queued',
+      taskType: 'review',
       mrUrl,
       createdAt: Date.now(),
       updatedAt: Date.now(),
@@ -150,6 +153,7 @@ describe('handleMessage', () => {
       id: 'task-new',
       key: 'mygroup/myrepo:42:new456',
       status: 'queued',
+      taskType: 'review',
       mrUrl,
       createdAt: Date.now(),
       updatedAt: Date.now(),
@@ -167,14 +171,15 @@ describe('handleMessage', () => {
       sendReply,
     })
 
-    expect(repo.createTask).toHaveBeenCalledWith({
+    expect(repo.createTask).toHaveBeenCalledWith(expect.objectContaining({
       mrUrl,
       key: 'mygroup/myrepo:42:new456',
       projectPath: 'mygroup/myrepo',
       mrIid: 42,
       headSha: 'new456',
+      taskType: 'review',
       senderContext: undefined,
-    })
+    }))
     expect(result.replyText).toBe('已收到，正在处理，请稍候。')
     expect(result.mrUrl).toBe(mrUrl)
     expect(result.taskId).toBe('task-new')
@@ -192,6 +197,7 @@ describe('handleMessage', () => {
       id: 'task-success',
       key: 'mygroup/myrepo:42:abc123',
       status: 'success',
+      taskType: 'review',
       mrUrl,
       result: {
         summary: 'Code looks good',
@@ -205,6 +211,7 @@ describe('handleMessage', () => {
       id: 'task-after-success',
       key: 'mygroup/myrepo:42:abc123',
       status: 'queued',
+      taskType: 'review',
       mrUrl,
       createdAt: Date.now(),
       updatedAt: Date.now(),
@@ -242,6 +249,7 @@ describe('handleMessage', () => {
       id: 'task-failed',
       key: 'mygroup/myrepo:42:abc123',
       status: 'failed',
+      taskType: 'review',
       mrUrl,
       createdAt: Date.now(),
       updatedAt: Date.now(),
@@ -251,6 +259,7 @@ describe('handleMessage', () => {
       id: 'task-retry',
       key: 'mygroup/myrepo:42:abc123',
       status: 'queued',
+      taskType: 'review',
       mrUrl,
       createdAt: Date.now(),
       updatedAt: Date.now(),
@@ -271,14 +280,15 @@ describe('handleMessage', () => {
     })
 
     expect(repo.deleteByKey).toHaveBeenCalledWith('mygroup/myrepo:42:abc123')
-    expect(repo.createTask).toHaveBeenCalledWith({
+    expect(repo.createTask).toHaveBeenCalledWith(expect.objectContaining({
       mrUrl,
       key: 'mygroup/myrepo:42:abc123',
       projectPath: 'mygroup/myrepo',
       mrIid: 42,
       headSha: 'abc123',
+      taskType: 'review',
       senderContext: undefined,
-    })
+    }))
     expect(result.replyText).toBe('已收到，正在处理，请稍候。')
     expect(result.mrUrl).toBe(mrUrl)
     expect(result.taskId).toBe('task-retry')

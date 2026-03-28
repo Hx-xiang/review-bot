@@ -4,8 +4,16 @@ const { runReviewMock } = vi.hoisted(() => ({
   runReviewMock: vi.fn(),
 }))
 
+const { runDeepReviewTaskMock } = vi.hoisted(() => ({
+  runDeepReviewTaskMock: vi.fn(),
+}))
+
 vi.mock('../src/review/worker.js', () => ({
   runReview: runReviewMock,
+}))
+
+vi.mock('../src/deep-review/engine.js', () => ({
+  runDeepReviewTask: runDeepReviewTaskMock,
 }))
 
 import { runQueuedTaskById, startWorkerRunner } from '../src/worker-runner.js'
@@ -16,6 +24,7 @@ function makeRepo() {
     listQueued: vi.fn().mockResolvedValue([
       {
         id: 'task-1',
+        taskType: 'review',
         mrUrl: 'https://git-web.shulex-tech.com/group/repo/-/merge_requests/12',
         senderContext: { conversationId: 'conv-1', staffId: 'staff-1' },
       },
@@ -76,6 +85,7 @@ describe('worker runner failure observability', () => {
       getTask: vi.fn().mockResolvedValue({
         id: 'task-now',
         status: 'queued',
+        taskType: 'review',
         mrUrl: 'https://git-web.shulex-tech.com/group/repo/-/merge_requests/34',
         senderContext: { conversationId: 'conv-1', staffId: 'staff-1' },
       }),
@@ -203,5 +213,49 @@ describe('worker runner failure observability', () => {
       expect.stringContaining('评论发布: 已挂行 0 条 / 回退 2 条'),
       expect.any(Object),
     )
+  })
+
+  it('routes deep review tasks to the deep review engine', async () => {
+    const repo = {
+      getTask: vi.fn().mockResolvedValue({
+        id: 'deep-task',
+        status: 'queued',
+        taskType: 'deep_review',
+        mrUrl: 'https://git-web.shulex-tech.com/group/repo/-/merge_requests/35',
+        projectPath: 'group/repo',
+        mrIid: 35,
+        headSha: 'head123',
+        sourceBranch: 'feature/foo',
+        targetBranch: 'main',
+        baseSha: 'base123',
+        mergeBaseSha: 'merge123',
+        senderContext: { conversationId: 'conv-1', staffId: 'staff-1' },
+      }),
+      updateStatus: vi.fn().mockResolvedValue(undefined),
+    } as unknown as TaskRepo
+
+    const sendReply = vi.fn().mockResolvedValue(undefined)
+    runDeepReviewTaskMock.mockResolvedValue(undefined)
+
+    const handled = await runQueuedTaskById({
+      repo,
+      client: {} as any,
+      config: {
+        openrouterApiKey: 'test-key',
+        gitlabCommentMode: 'off',
+        deepReviewWorkspaceRoot: '/tmp/openclaw-review-deep-workspaces',
+        deepReviewWorkspaceTimeoutMs: 60_000,
+      } as any,
+      sendReply,
+    }, 'deep-task')
+
+    expect(handled).toBe(true)
+    expect(runDeepReviewTaskMock).toHaveBeenCalledWith(expect.objectContaining({
+      task: expect.objectContaining({
+        id: 'deep-task',
+        taskType: 'deep_review',
+      }),
+    }))
+    expect(runReviewMock).not.toHaveBeenCalled()
   })
 })

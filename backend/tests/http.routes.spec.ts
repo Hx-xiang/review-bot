@@ -40,6 +40,7 @@ async function buildApp(): Promise<{ app: FastifyInstance; services: AppServices
     repositories,
     client: client as never,
     notify: vi.fn().mockResolvedValue(undefined),
+    notifyStrict: vi.fn().mockResolvedValue(undefined),
     close: vi.fn().mockResolvedValue(undefined),
   }
 

@@ -1,9 +1,27 @@
 import type { GitLabClient } from './gitlab/client.js'
 import type { AppConfig } from './config.js'
 import type { SenderContext, Task, TaskRepo } from './store/taskRepo.js'
+import type { NotificationSender } from './notifications/notifier.js'
 import { runReview } from './review/worker.js'
 import { publishFindings } from './review/publishFindings.js'
 import type { ReviewFinding, ReviewResult } from './review/types.js'
+import { runDeepReviewTask } from './deep-review/engine.js'
+import { createDeepReviewWorkspace } from './deep-review/workspace.js'
+import { buildDeepReviewContext } from './deep-review/context.js'
+import { createClaudeCodeAdapter } from './deep-review/claudeAdapter.js'
+import { createDeepReviewPublisher } from './deep-review/publisher.js'
+
+function resolveDeepReviewRepoUrl(task: Pick<Task, 'projectPath'>, config: Pick<AppConfig, 'deepReviewRepoBaseUrl'>): string {
+  if (!task.projectPath) {
+    throw new Error('Deep review task is missing projectPath')
+  }
+
+  if (config.deepReviewRepoBaseUrl) {
+    return `${config.deepReviewRepoBaseUrl}${task.projectPath}.git`
+  }
+
+  throw new Error('DEEP_REVIEW_REPO_BASE_URL is required for deep review')
+}
 
 const INTERVAL_MS = 30_000
 const locallyActiveTaskIds = new Set<string>()
@@ -60,8 +78,10 @@ export async function startWorkerRunner(deps: {
   client: GitLabClient
   config: AppConfig
   sendReply: (text: string, senderContext?: SenderContext) => Promise<void>
+  deepReviewNotify?: NotificationSender
 }): Promise<void> {
   const { repo, client, config, sendReply } = deps
+  const deepReviewNotify = deps.deepReviewNotify ?? sendReply
 
   const tick = async () => {
     try {
@@ -104,6 +124,27 @@ export async function startWorkerRunner(deps: {
           iid,
           hasSenderContext: Boolean(task.senderContext),
         })
+
+        if (task.taskType === 'deep_review') {
+          await runDeepReviewTask({
+            task,
+            repo,
+            workspace: createDeepReviewWorkspace({
+              rootDir: config.deepReviewWorkspaceRoot ?? '/tmp/openclaw-review-deep-workspaces',
+              timeoutMs: config.deepReviewWorkspaceTimeoutMs,
+            }),
+            buildContext: (snapshot, workspacePath) => buildDeepReviewContext(snapshot, workspacePath, client as never),
+            adapter: createClaudeCodeAdapter({
+              timeoutMs: config.deepReviewWorkspaceTimeoutMs,
+            }),
+            publisher: createDeepReviewPublisher({
+              gitlab: client as never,
+              notify: deepReviewNotify,
+            }),
+            resolveRepoUrl: (snapshot) => resolveDeepReviewRepoUrl(snapshot, config),
+          })
+          return
+        }
 
         const result = await runReview(
           client,
@@ -199,6 +240,7 @@ export async function runQueuedTaskById(deps: {
   client: GitLabClient
   config: AppConfig
   sendReply: (text: string, senderContext?: SenderContext) => Promise<void>
+  deepReviewNotify?: NotificationSender
 }, taskId: string): Promise<boolean> {
   if (locallyActiveTaskIds.has(taskId)) {
     return false
@@ -229,6 +271,27 @@ export async function runQueuedTaskById(deps: {
         hasSenderContext: Boolean(task.senderContext),
         trigger: 'immediate',
       })
+
+      if (task.taskType === 'deep_review') {
+        await runDeepReviewTask({
+          task,
+          repo: deps.repo,
+          workspace: createDeepReviewWorkspace({
+            rootDir: deps.config.deepReviewWorkspaceRoot ?? '/tmp/openclaw-review-deep-workspaces',
+            timeoutMs: deps.config.deepReviewWorkspaceTimeoutMs,
+          }),
+          buildContext: (snapshot, workspacePath) => buildDeepReviewContext(snapshot, workspacePath, deps.client as never),
+          adapter: createClaudeCodeAdapter({
+            timeoutMs: deps.config.deepReviewWorkspaceTimeoutMs,
+          }),
+          publisher: createDeepReviewPublisher({
+            gitlab: deps.client as never,
+            notify: deps.deepReviewNotify ?? deps.sendReply,
+          }),
+          resolveRepoUrl: (snapshot) => resolveDeepReviewRepoUrl(snapshot, deps.config),
+        })
+        return true
+      }
 
       const result = await runReview(
         deps.client,

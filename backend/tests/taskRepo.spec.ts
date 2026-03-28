@@ -21,6 +21,30 @@ describe('TaskRepo', () => {
     expect(task.updatedAt).toBeGreaterThan(0)
   })
 
+  it('stores deep review snapshot fields on created tasks', async () => {
+    const task = await repo.createTask({
+      mrUrl: 'https://gitlab.example.com/group/repo/-/merge_requests/7',
+      key: 'group/repo:7:abc123',
+      projectPath: 'group/repo',
+      mrIid: 7,
+      headSha: 'abc123',
+      sourceBranch: 'feature/foo',
+      targetBranch: 'main',
+      baseSha: 'base-123',
+      mergeBaseSha: 'merge-base-123',
+      taskType: 'deep_review',
+    } as never)
+
+    expect(task).toEqual(expect.objectContaining({
+      taskType: 'deep_review',
+      sourceBranch: 'feature/foo',
+      targetBranch: 'main',
+      headSha: 'abc123',
+      baseSha: 'base-123',
+      mergeBaseSha: 'merge-base-123',
+    }))
+  })
+
   it('findByKey returns existing task (idempotency)', async () => {
     const task1 = await repo.createTask({ mrUrl: 'https://gitlab.example.com/mr/2', key: 'key-002' })
     const task2 = await repo.createTask({ mrUrl: 'https://gitlab.example.com/mr/2', key: 'key-002' })

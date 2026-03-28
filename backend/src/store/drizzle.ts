@@ -38,10 +38,19 @@ function mapTask(row: typeof tasks.$inferSelect): Task {
     id: row.id,
     key: row.key,
     status: row.status as TaskStatus,
+    taskType: row.taskType as Task['taskType'],
     mrUrl: row.mrUrl,
     projectPath: row.projectPath ?? undefined,
     mrIid: row.mrIid ?? undefined,
     headSha: row.headSha ?? undefined,
+    sourceBranch: row.sourceBranch ?? undefined,
+    targetBranch: row.targetBranch ?? undefined,
+    baseSha: row.baseSha ?? undefined,
+    mergeBaseSha: row.mergeBaseSha ?? undefined,
+    reviewStatus: row.reviewStatus as Task['reviewStatus'],
+    publishStatus: row.publishStatus as Task['publishStatus'],
+    failureCode: row.failureCode ?? undefined,
+    failureMessage: row.failureMessage ?? undefined,
     result: row.resultJson ? row.resultJson as object : undefined,
     senderContext: (
       row.senderStaffId ||
@@ -377,10 +386,19 @@ export function createDrizzleRepositories(db: ReviewDb): ReviewRepositories {
         id: crypto.randomUUID(),
         key: input.key,
         status: 'queued',
+        taskType: input.taskType ?? 'review',
+        reviewStatus: input.reviewStatus ?? 'pending',
+        publishStatus: input.publishStatus ?? 'pending',
         mrUrl: input.mrUrl,
         projectPath: input.projectPath,
         mrIid: input.mrIid,
         headSha: input.headSha,
+        sourceBranch: input.sourceBranch,
+        targetBranch: input.targetBranch,
+        baseSha: input.baseSha,
+        mergeBaseSha: input.mergeBaseSha,
+        failureCode: input.failureCode,
+        failureMessage: input.failureMessage,
         resultJson: null,
         senderStaffId: input.senderContext?.staffId,
         senderDingtalkId: input.senderContext?.dingtalkId,
@@ -425,6 +443,7 @@ export function createDrizzleRepositories(db: ReviewDb): ReviewRepositories {
 
       await auditRepo.recordEvent(record.id, 'task.created', {
         key: record.key,
+        taskType: record.taskType,
         projectPath: record.projectPath,
         mrIid: record.mrIid,
         headSha: record.headSha,
@@ -440,10 +459,25 @@ export function createDrizzleRepositories(db: ReviewDb): ReviewRepositories {
 
     async updateStatus(id, status: TaskStatus, result) {
       const now = Date.now()
+      const metadata = result && typeof result === 'object' ? result as Record<string, unknown> : undefined
       await db
         .update(tasks)
         .set({
           status,
+          reviewStatus: typeof metadata?.['reviewStatus'] === 'string'
+            ? metadata['reviewStatus'] as Task['reviewStatus']
+            : undefined,
+          publishStatus: typeof metadata?.['publishStatus'] === 'string'
+            ? metadata['publishStatus'] as Task['publishStatus']
+            : undefined,
+          failureCode: typeof metadata?.['failureCode'] === 'string'
+            ? metadata['failureCode']
+            : status === 'failed'
+              ? 'unknown'
+              : null,
+          failureMessage: typeof metadata?.['failureMessage'] === 'string'
+            ? metadata['failureMessage']
+            : undefined,
           resultJson: result ?? null,
           updatedAt: now,
         })

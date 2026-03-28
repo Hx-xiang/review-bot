@@ -1,8 +1,11 @@
 export type ParsedCommand =
   | { action: 'review'; mrUrl: string }
+  | { action: 'deep_review'; mrUrl: string }
 
 const URL_RE = /https?:\/\/[^\s，。！？、,]+/g
 const MR_PATH_RE = /^(\/([^/]+\/[^/]+)\/-\/merge_requests\/(\d+))(?:\/.*)?$/
+const REVIEW_PREFIX_RE = /^review\s+/i
+const DEEP_REVIEW_PREFIX_RE = /^deep\s+review\s+/i
 
 function normalizeHost(input: string): string | null {
   if (!input) return null
@@ -30,6 +33,10 @@ export function parseCommand(text: string, allowedHosts: string[] = []): ParsedC
     throw new Error('multiple urls found')
   }
 
+  const action = DEEP_REVIEW_PREFIX_RE.test(trimmed)
+    ? 'deep_review'
+    : 'review'
+
   const mrUrl = urls[0]!
   const parsed = new URL(mrUrl)
   const normalizedHost = normalizeHost(parsed.origin)
@@ -44,5 +51,5 @@ export function parseCommand(text: string, allowedHosts: string[] = []): ParsedC
   }
 
   const canonicalPath = match[1]!
-  return { action: 'review', mrUrl: `${parsed.protocol}//${parsed.host}${canonicalPath}` }
+  return { action, mrUrl: `${parsed.protocol}//${parsed.host}${canonicalPath}` }
 }

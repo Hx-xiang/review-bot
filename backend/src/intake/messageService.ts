@@ -118,6 +118,11 @@ function extractKey(mrUrl: string, headSha: string): string {
   return `${match[1]}:${match[2]}:${headSha}`
 }
 
+function buildTaskKey(action: ParsedCommand['action'], mrUrl: string, headSha: string): string {
+  const baseKey = extractKey(mrUrl, headSha)
+  return action === 'deep_review' ? `deep:${baseKey}` : baseKey
+}
+
 function parseMrUrl(mrUrl: string): { projectPath: string; iid: number } {
   const match = mrUrl.match(/\/([^/]+\/[^/]+)\/-\/merge_requests\/(\d+)/)
   if (!match) {
@@ -131,7 +136,7 @@ function parseMrUrl(mrUrl: string): { projectPath: string; iid: number } {
 }
 
 async function submitReviewTask(
-  cmd: Extract<ParsedCommand, { action: 'review' }>,
+  cmd: ParsedCommand,
   repo: TaskRepo,
   repositories: ReviewRepositories,
   client: ConfigurableGitLabClient,
@@ -148,9 +153,21 @@ async function submitReviewTask(
   }
 
   let headSha: string
+  let sourceBranch: string | undefined
+  let targetBranch: string | undefined
+  let baseSha: string | undefined
+  let mergeBaseSha: string | undefined
   try {
     const mr = await client.getMergeRequest(projectPath, iid)
     headSha = mr.sha
+    sourceBranch = mr.source_branch
+    targetBranch = mr.target_branch
+
+    if (cmd.action === 'deep_review') {
+      const changes = await client.getMergeRequestChangesWithDiffRefs(projectPath, iid)
+      baseSha = changes.diff_refs?.base_sha
+      mergeBaseSha = changes.diff_refs?.start_sha
+    }
   } catch (error) {
     console.error('[intake] gitlab merge request lookup failed', {
       stage: 'gitlab.getMergeRequest',
@@ -162,7 +179,7 @@ async function submitReviewTask(
     return { replyText: mapGitLabErrorToReply(error as Error) }
   }
 
-  const key = extractKey(cmd.mrUrl, headSha)
+  const key = buildTaskKey(cmd.action, cmd.mrUrl, headSha)
   let existing
   try {
     existing = await repo.findByKey(key)
@@ -226,9 +243,14 @@ async function submitReviewTask(
     task = await repo.createTask({
       mrUrl: cmd.mrUrl,
       key,
+      taskType: cmd.action === 'deep_review' ? 'deep_review' : 'review',
       projectPath,
       mrIid: iid,
       headSha,
+      sourceBranch,
+      targetBranch,
+      baseSha,
+      mergeBaseSha,
       senderContext,
     })
   } catch (error) {
