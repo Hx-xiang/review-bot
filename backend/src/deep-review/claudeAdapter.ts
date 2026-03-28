@@ -18,7 +18,6 @@ function buildPrompt(context: DeepReviewContext): string {
     '- Return JSON only.',
     '',
     `MR: ${context.mrUrl}`,
-    `Title: ${context.mrTitle}`,
     `Project: ${context.projectPath}`,
     `Base SHA: ${context.baseSha}`,
     `Head SHA: ${context.headSha}`,

@@ -75,6 +75,15 @@ describe('runDeepReviewTask', () => {
     expect(repo.updateStatus).toHaveBeenNthCalledWith(
       2,
       'task-1',
+      'running',
+      {
+        reviewStatus: 'success',
+        publishStatus: 'running',
+      },
+    )
+    expect(repo.updateStatus).toHaveBeenNthCalledWith(
+      3,
+      'task-1',
       'success',
       expect.objectContaining({
         summary: '发现问题',
@@ -138,6 +147,7 @@ describe('runDeepReviewTask', () => {
       'failed',
       expect.objectContaining({
         error: 'invalid json',
+        publishStatus: 'skipped',
       }),
     )
     expect(workspaceHandle.cleanup).toHaveBeenCalled()
@@ -201,7 +211,16 @@ describe('runDeepReviewTask', () => {
     expect(repo.updateStatus).toHaveBeenNthCalledWith(
       2,
       'task-3',
-      'failed',
+      'running',
+      {
+        reviewStatus: 'success',
+        publishStatus: 'running',
+      },
+    )
+    expect(repo.updateStatus).toHaveBeenNthCalledWith(
+      3,
+      'task-3',
+      'partial',
       expect.objectContaining({
         publishStatus: 'partial',
         failureCode: 'publish_partial',
@@ -209,5 +228,47 @@ describe('runDeepReviewTask', () => {
       }),
     )
     expect(workspaceHandle.cleanup).toHaveBeenCalled()
+  })
+
+  it('records snapshot initialization failures with deep review failure metadata', async () => {
+    const repo = {
+      updateStatus: vi.fn().mockResolvedValue(undefined),
+    }
+
+    await expect(runDeepReviewTask({
+      task: {
+        id: 'task-4',
+        taskType: 'deep_review',
+        status: 'queued',
+        mrUrl: 'https://gitlab.example.com/group/repo/-/merge_requests/4',
+        projectPath: 'group/repo',
+        mrIid: 4,
+        headSha: 'head000',
+        sourceBranch: 'feature/missing',
+        targetBranch: 'main',
+      } as never,
+      repo: repo as never,
+      workspace: {
+        prepare: vi.fn(),
+      },
+      buildContext: vi.fn(),
+      adapter: {
+        run: vi.fn(),
+      } as never,
+      publisher: {
+        publish: vi.fn(),
+      } as never,
+      resolveRepoUrl: vi.fn(),
+    })).rejects.toThrow('snapshot is incomplete')
+
+    expect(repo.updateStatus).toHaveBeenCalledWith(
+      'task-4',
+      'failed',
+      expect.objectContaining({
+        reviewStatus: 'failed',
+        publishStatus: 'skipped',
+        failureCode: 'snapshot_missing',
+      }),
+    )
   })
 })

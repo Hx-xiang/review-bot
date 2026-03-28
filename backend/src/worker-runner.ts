@@ -106,9 +106,35 @@ export async function startWorkerRunner(deps: {
 
     locallyActiveTaskIds.add(task.id)
     try {
-      await repo.updateStatus(task.id, 'running')
-
       try {
+        if (task.taskType === 'deep_review') {
+          console.info('[worker-runner] starting review', {
+            taskId: task.id,
+            mrUrl: task.mrUrl,
+            projectPath: task.projectPath,
+            iid: task.mrIid,
+            hasSenderContext: Boolean(task.senderContext),
+          })
+          await runDeepReviewTask({
+            task,
+            repo,
+            workspace: createDeepReviewWorkspace({
+              rootDir: config.deepReviewWorkspaceRoot ?? '/tmp/openclaw-review-deep-workspaces',
+              timeoutMs: config.deepReviewWorkspaceTimeoutMs,
+            }),
+            buildContext: (snapshot, workspacePath) => buildDeepReviewContext(snapshot, workspacePath),
+            adapter: createClaudeCodeAdapter({
+              timeoutMs: config.deepReviewWorkspaceTimeoutMs,
+            }),
+            publisher: createDeepReviewPublisher({
+              gitlab: client as never,
+              notify: deepReviewNotify,
+            }),
+            resolveRepoUrl: (snapshot) => resolveDeepReviewRepoUrl(snapshot, config),
+          })
+          return
+        }
+
         // Parse projectPath and iid from mrUrl
         const match = task.mrUrl.match(/\/([^/]+\/[^/]+)\/-\/merge_requests\/(\d+)/)
         if (!match) {
@@ -125,26 +151,7 @@ export async function startWorkerRunner(deps: {
           hasSenderContext: Boolean(task.senderContext),
         })
 
-        if (task.taskType === 'deep_review') {
-          await runDeepReviewTask({
-            task,
-            repo,
-            workspace: createDeepReviewWorkspace({
-              rootDir: config.deepReviewWorkspaceRoot ?? '/tmp/openclaw-review-deep-workspaces',
-              timeoutMs: config.deepReviewWorkspaceTimeoutMs,
-            }),
-            buildContext: (snapshot, workspacePath) => buildDeepReviewContext(snapshot, workspacePath, client as never),
-            adapter: createClaudeCodeAdapter({
-              timeoutMs: config.deepReviewWorkspaceTimeoutMs,
-            }),
-            publisher: createDeepReviewPublisher({
-              gitlab: client as never,
-              notify: deepReviewNotify,
-            }),
-            resolveRepoUrl: (snapshot) => resolveDeepReviewRepoUrl(snapshot, config),
-          })
-          return
-        }
+        await repo.updateStatus(task.id, 'running')
 
         const result = await runReview(
           client,
@@ -221,6 +228,11 @@ export async function startWorkerRunner(deps: {
           stack,
         })
 
+        if (task.taskType === 'deep_review') {
+          await sendReply(`❌ deep review 失败 (task: ${task.id}): ${message}`, task.senderContext)
+          return
+        }
+
         await repo.updateStatus(task.id, 'failed', {
           error: message,
           stack,
@@ -253,9 +265,36 @@ export async function runQueuedTaskById(deps: {
 
   locallyActiveTaskIds.add(task.id)
   try {
-    await deps.repo.updateStatus(task.id, 'running')
-
     try {
+      if (task.taskType === 'deep_review') {
+        console.info('[worker-runner] starting review', {
+          taskId: task.id,
+          mrUrl: task.mrUrl,
+          projectPath: task.projectPath,
+          iid: task.mrIid,
+          hasSenderContext: Boolean(task.senderContext),
+          trigger: 'immediate',
+        })
+        await runDeepReviewTask({
+          task,
+          repo: deps.repo,
+          workspace: createDeepReviewWorkspace({
+            rootDir: deps.config.deepReviewWorkspaceRoot ?? '/tmp/openclaw-review-deep-workspaces',
+            timeoutMs: deps.config.deepReviewWorkspaceTimeoutMs,
+          }),
+          buildContext: (snapshot, workspacePath) => buildDeepReviewContext(snapshot, workspacePath),
+          adapter: createClaudeCodeAdapter({
+            timeoutMs: deps.config.deepReviewWorkspaceTimeoutMs,
+          }),
+          publisher: createDeepReviewPublisher({
+            gitlab: deps.client as never,
+            notify: deps.deepReviewNotify ?? deps.sendReply,
+          }),
+          resolveRepoUrl: (snapshot) => resolveDeepReviewRepoUrl(snapshot, deps.config),
+        })
+        return true
+      }
+
       const match = task.mrUrl.match(/\/([^/]+\/[^/]+)\/-\/merge_requests\/(\d+)/)
       if (!match) {
         throw new Error(`Cannot parse MR URL: ${task.mrUrl}`)
@@ -272,26 +311,7 @@ export async function runQueuedTaskById(deps: {
         trigger: 'immediate',
       })
 
-      if (task.taskType === 'deep_review') {
-        await runDeepReviewTask({
-          task,
-          repo: deps.repo,
-          workspace: createDeepReviewWorkspace({
-            rootDir: deps.config.deepReviewWorkspaceRoot ?? '/tmp/openclaw-review-deep-workspaces',
-            timeoutMs: deps.config.deepReviewWorkspaceTimeoutMs,
-          }),
-          buildContext: (snapshot, workspacePath) => buildDeepReviewContext(snapshot, workspacePath, deps.client as never),
-          adapter: createClaudeCodeAdapter({
-            timeoutMs: deps.config.deepReviewWorkspaceTimeoutMs,
-          }),
-          publisher: createDeepReviewPublisher({
-            gitlab: deps.client as never,
-            notify: deps.deepReviewNotify ?? deps.sendReply,
-          }),
-          resolveRepoUrl: (snapshot) => resolveDeepReviewRepoUrl(snapshot, deps.config),
-        })
-        return true
-      }
+      await deps.repo.updateStatus(task.id, 'running')
 
       const result = await runReview(
         deps.client,
@@ -368,6 +388,11 @@ export async function runQueuedTaskById(deps: {
         error: message,
         stack,
       })
+
+      if (task.taskType === 'deep_review') {
+        await deps.sendReply(`❌ deep review 失败 (task: ${task.id}): ${message}`, task.senderContext)
+        return true
+      }
 
       await deps.repo.updateStatus(task.id, 'failed', {
         error: message,

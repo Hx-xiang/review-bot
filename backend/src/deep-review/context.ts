@@ -1,21 +1,58 @@
-import type { DeepReviewContext, DeepReviewGitLabClient, DeepReviewTaskSnapshot } from './types.js'
+import { spawn } from 'node:child_process'
+import type { DeepReviewContext, DeepReviewTaskSnapshot } from './types.js'
 import { READ_ONLY_COMMANDS } from './types.js'
 
 export { READ_ONLY_COMMANDS } from './types.js'
 
+async function listChangedFiles(workspacePath: string, mergeBaseSha: string, headSha: string): Promise<string[]> {
+  return await new Promise<string[]>((resolve, reject) => {
+    const proc = spawn('git', ['diff', '--name-only', `${mergeBaseSha}...${headSha}`], {
+      cwd: workspacePath,
+      stdio: ['ignore', 'pipe', 'pipe'],
+      shell: false,
+    })
+
+    let stdout = ''
+    let stderr = ''
+
+    proc.stdout?.on('data', (chunk: Buffer) => {
+      stdout += chunk.toString()
+    })
+
+    proc.stderr?.on('data', (chunk: Buffer) => {
+      stderr += chunk.toString()
+    })
+
+    proc.on('error', (error) => {
+      reject(error)
+    })
+
+    proc.on('close', (code) => {
+      if (code !== 0) {
+        reject(new Error(`git diff --name-only failed with exit code ${code ?? 'unknown'}${stderr ? `: ${stderr.trim()}` : ''}`))
+        return
+      }
+
+      resolve(
+        Array.from(new Set(
+          stdout
+            .split('\n')
+            .map((line) => line.trim())
+            .filter(Boolean),
+        )),
+      )
+    })
+  })
+}
+
 export async function buildDeepReviewContext(
   task: DeepReviewTaskSnapshot,
   workspacePath: string,
-  client: DeepReviewGitLabClient,
 ): Promise<DeepReviewContext> {
-  const summary = await client.getMergeRequestSummary(task.projectPath, task.mrIid)
-  const changedFiles = Array.from(new Set(
-    summary.changes.map(change => change.new_path || change.old_path),
-  ))
+  const changedFiles = await listChangedFiles(workspacePath, task.mergeBaseSha, task.headSha)
 
   return {
     ...task,
-    mrTitle: summary.mergeRequest.title,
     workspacePath,
     changedFiles,
     allowedCommands: [...READ_ONLY_COMMANDS],

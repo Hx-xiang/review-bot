@@ -1,7 +1,7 @@
-export type TaskStatus = 'queued' | 'running' | 'success' | 'failed' | 'stale'
+export type TaskStatus = 'queued' | 'running' | 'success' | 'partial' | 'failed' | 'stale'
 export type TaskType = 'review' | 'deep_review'
 export type ReviewExecutionStatus = 'pending' | 'running' | 'success' | 'failed'
-export type PublishStatus = 'pending' | 'success' | 'failed' | 'partial'
+export type PublishStatus = 'pending' | 'running' | 'success' | 'failed' | 'partial' | 'skipped'
 
 export interface SenderContext {
   staffId?: string

@@ -1,4 +1,3 @@
-import type { MergeRequestSummary } from '../gitlab/client.js'
 import type { SenderContext, Task, TaskRepo } from '../store/taskRepo.js'
 
 export interface DeepReviewTaskSnapshot {
@@ -20,14 +19,9 @@ export const READ_ONLY_COMMANDS = [
 ] as const
 
 export interface DeepReviewContext extends DeepReviewTaskSnapshot {
-  mrTitle: string
   workspacePath: string
   changedFiles: readonly string[]
   allowedCommands: readonly string[]
-}
-
-export interface DeepReviewGitLabClient {
-  getMergeRequestSummary(projectPath: string, iid: number): Promise<MergeRequestSummary>
 }
 
 export interface DeepReviewWorkspaceInput {

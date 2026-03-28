@@ -256,6 +256,7 @@ describe('worker runner failure observability', () => {
         taskType: 'deep_review',
       }),
     }))
+    expect(repo.updateStatus).not.toHaveBeenCalled()
     expect(runReviewMock).not.toHaveBeenCalled()
   })
 })

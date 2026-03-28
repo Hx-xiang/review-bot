@@ -18,15 +18,19 @@ function toSnapshot(task: DeepReviewEngineDeps['task']): DeepReviewTaskSnapshot 
 }
 
 export async function runDeepReviewTask(deps: DeepReviewEngineDeps): Promise<void> {
-  const snapshot = toSnapshot(deps.task)
   let workspaceHandle: Awaited<ReturnType<typeof deps.workspace.prepare>> | undefined
-
-  await deps.repo.updateStatus(deps.task.id, 'running', {
-    reviewStatus: 'running',
-    publishStatus: 'pending',
-  })
+  let reviewStatus: 'pending' | 'running' | 'success' | 'failed' = 'pending'
+  let publishStatus: 'pending' | 'running' | 'success' | 'failed' | 'partial' | 'skipped' = 'pending'
 
   try {
+    const snapshot = toSnapshot(deps.task)
+    reviewStatus = 'running'
+    publishStatus = 'pending'
+    await deps.repo.updateStatus(deps.task.id, 'running', {
+      reviewStatus,
+      publishStatus,
+    })
+
     workspaceHandle = await deps.workspace.prepare({
       taskId: deps.task.id,
       repoUrl: deps.resolveRepoUrl(snapshot),
@@ -35,6 +39,13 @@ export async function runDeepReviewTask(deps: DeepReviewEngineDeps): Promise<voi
 
     const context = await deps.buildContext(snapshot, workspaceHandle.path)
     const reviewResult = await deps.adapter.run(context)
+    reviewStatus = 'success'
+    publishStatus = 'running'
+    await deps.repo.updateStatus(deps.task.id, 'running', {
+      reviewStatus,
+      publishStatus,
+    })
+
     const publishResult = await deps.publisher.publish({
       task: {
         id: deps.task.id,
@@ -49,10 +60,11 @@ export async function runDeepReviewTask(deps: DeepReviewEngineDeps): Promise<voi
     if (!publishResult.ok) {
       const failureCode = publishResult.status === 'partial' ? 'publish_partial' : 'publish_failed'
       const failureMessage = publishResult.errors.join('; ')
-      await deps.repo.updateStatus(deps.task.id, 'failed', {
+      publishStatus = publishResult.status
+      await deps.repo.updateStatus(deps.task.id, publishResult.status === 'partial' ? 'partial' : 'failed', {
         ...reviewResult,
-        reviewStatus: 'success',
-        publishStatus: publishResult.status,
+        reviewStatus,
+        publishStatus,
         publishErrors: publishResult.errors,
         failureCode,
         failureMessage,
@@ -60,18 +72,27 @@ export async function runDeepReviewTask(deps: DeepReviewEngineDeps): Promise<voi
       return
     }
 
+    publishStatus = 'success'
     await deps.repo.updateStatus(deps.task.id, 'success', {
       ...reviewResult,
-      reviewStatus: 'success',
-      publishStatus: 'success',
+      reviewStatus,
+      publishStatus,
       publishErrors: [],
       failureCode: undefined,
       failureMessage: undefined,
     })
   } catch (error) {
+    if (reviewStatus !== 'success') {
+      reviewStatus = 'failed'
+    }
+    if (publishStatus === 'pending') {
+      publishStatus = 'skipped'
+    } else if (publishStatus === 'running') {
+      publishStatus = 'failed'
+    }
     await deps.repo.updateStatus(deps.task.id, 'failed', {
-      reviewStatus: 'failed',
-      publishStatus: 'pending',
+      reviewStatus,
+      publishStatus,
       error: error instanceof Error ? error.message : String(error),
       failureCode: error instanceof DeepReviewError ? error.code : 'unknown',
       failureMessage: error instanceof Error ? error.message : String(error),
