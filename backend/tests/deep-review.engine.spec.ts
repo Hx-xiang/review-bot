@@ -58,6 +58,8 @@ describe('runDeepReviewTask', () => {
     expect(workspace.prepare).toHaveBeenCalledWith({
       taskId: 'task-1',
       repoUrl: 'git@example.com:group/repo.git',
+      sourceBranch: 'feature/foo',
+      targetBranch: 'main',
       headSha: 'head123',
     })
     expect(contextBuilder).toHaveBeenCalled()

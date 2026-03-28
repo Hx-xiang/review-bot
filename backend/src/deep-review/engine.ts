@@ -34,6 +34,8 @@ export async function runDeepReviewTask(deps: DeepReviewEngineDeps): Promise<voi
     workspaceHandle = await deps.workspace.prepare({
       taskId: deps.task.id,
       repoUrl: deps.resolveRepoUrl(snapshot),
+      sourceBranch: snapshot.sourceBranch,
+      targetBranch: snapshot.targetBranch,
       headSha: snapshot.headSha,
     })
 

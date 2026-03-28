@@ -28,6 +28,8 @@ describe('createDeepReviewWorkspace', () => {
     const handle = await workspace.prepare({
       taskId: 'task-1',
       repoUrl: 'git@example.com:group/repo.git',
+      sourceBranch: 'feature/foo',
+      targetBranch: 'main',
       headSha: 'abc123',
     })
 
@@ -38,7 +40,7 @@ describe('createDeepReviewWorkspace', () => {
         cwd: undefined,
       },
       {
-        args: ['fetch', 'origin', 'abc123'],
+        args: ['fetch', '--no-tags', 'origin', 'feature/foo', 'main'],
         cwd: handle.path,
       },
       {

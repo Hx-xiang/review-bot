@@ -27,6 +27,8 @@ export interface DeepReviewContext extends DeepReviewTaskSnapshot {
 export interface DeepReviewWorkspaceInput {
   taskId: string
   repoUrl: string
+  sourceBranch: string
+  targetBranch: string
   headSha: string
 }
 

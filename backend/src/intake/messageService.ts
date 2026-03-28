@@ -203,24 +203,7 @@ async function submitReviewTask(
       }
     }
 
-    if (existing.status === 'failed') {
-      try {
-        await repo.deleteByKey(key)
-      } catch (error) {
-        throw new ReviewSubmissionError('taskRepo.deleteByKey failed', {
-          stage: 'taskRepo.deleteByKey',
-          mrUrl: cmd.mrUrl,
-          projectPath,
-          mrIid: iid,
-          headSha,
-          key,
-          existingTaskId: existing.id,
-          existingStatus: existing.status,
-        }, { cause: error })
-      }
-    }
-
-    if (existing.status === 'success') {
+    if (existing.status === 'failed' || existing.status === 'success' || existing.status === 'partial' || existing.status === 'stale') {
       try {
         await repo.deleteByKey(key)
       } catch (error) {

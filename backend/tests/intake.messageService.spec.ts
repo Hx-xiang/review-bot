@@ -218,4 +218,58 @@ describe('message intake service', () => {
     const tasks = await repositories.taskRepo.listTasks()
     expect(tasks.map((task) => task.taskType).sort()).toEqual(['deep_review', 'review'])
   })
+
+  it('recreates partial deep review tasks instead of reusing the existing key', async () => {
+    const repositories = createMemoryRepositories()
+    const previousTask = await repositories.taskRepo.createTask({
+      mrUrl: 'https://git-web.shulex-tech.com/group/repo/-/merge_requests/1',
+      key: 'deep:group/repo:1:head-123',
+      taskType: 'deep_review',
+      projectPath: 'group/repo',
+      mrIid: 1,
+      headSha: 'head-123',
+      sourceBranch: 'feature/foo',
+      targetBranch: 'main',
+      baseSha: 'base-123',
+      mergeBaseSha: 'merge-base-123',
+    } as never)
+    await repositories.taskRepo.updateStatus(previousTask.id, 'partial', {
+      reviewStatus: 'success',
+      publishStatus: 'partial',
+      failureCode: 'publish_partial',
+      failureMessage: 'notify failed',
+    })
+
+    const client = {
+      getMergeRequest: vi.fn().mockResolvedValue({
+        sha: 'head-123',
+        source_branch: 'feature/foo',
+        target_branch: 'main',
+      }),
+      getMergeRequestChangesWithDiffRefs: vi.fn().mockResolvedValue({
+        diff_refs: {
+          base_sha: 'base-123',
+          start_sha: 'merge-base-123',
+        },
+      }),
+    }
+
+    const service = createMessageIntakeService({
+      repositories,
+      client: client as never,
+      config,
+      parse: vi.fn().mockReturnValue({
+        action: 'deep_review',
+        mrUrl: 'https://git-web.shulex-tech.com/group/repo/-/merge_requests/1',
+      } as never),
+    })
+
+    const result = await service.submit({
+      text: 'deep review https://git-web.shulex-tech.com/group/repo/-/merge_requests/1',
+    })
+
+    expect(result.taskId).toBeDefined()
+    expect(result.taskId).not.toBe(previousTask.id)
+    await expect(repositories.taskRepo.getTask(previousTask.id)).resolves.toBeUndefined()
+  })
 })

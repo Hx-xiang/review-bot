@@ -63,7 +63,7 @@ export function createDeepReviewWorkspace(options: DeepReviewWorkspaceOptions): 
 
       try {
         await runGit(['clone', '--no-checkout', input.repoUrl, workspacePath], undefined, timeoutMs)
-        await runGit(['fetch', 'origin', input.headSha], workspacePath, timeoutMs)
+        await runGit(['fetch', '--no-tags', 'origin', input.sourceBranch, input.targetBranch], workspacePath, timeoutMs)
         await runGit(['checkout', '--detach', input.headSha], workspacePath, timeoutMs)
       } catch (error) {
         await fs.rm(workRoot, { recursive: true, force: true })
