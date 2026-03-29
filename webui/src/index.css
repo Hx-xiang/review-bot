@@ -100,6 +100,7 @@ tbody tr:last-child td {
 .status-queued { background: rgba(250, 240, 206, 0.8); color: #9a6b17; }
 .status-running { background: rgba(219, 233, 255, 0.85); color: #2c5dbc; }
 .status-success { background: rgba(210, 246, 223, 0.85); color: #1f7a44; }
+.status-partial { background: rgba(255, 237, 213, 0.9); color: #c05621; }
 .status-failed { background: rgba(253, 225, 225, 0.85); color: #b93333; }
 .status-stale { background: rgba(233, 223, 255, 0.85); color: #6b4acb; }
 .status-neutral { background: rgba(226, 232, 240, 0.8); color: #475569; }

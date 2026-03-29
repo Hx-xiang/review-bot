@@ -1,3 +1,5 @@
+export type TaskStatus = 'queued' | 'running' | 'success' | 'partial' | 'failed' | 'stale'
+
 export interface SenderContextDto {
   staffId?: string
   dingtalkId?: string
@@ -7,7 +9,7 @@ export interface SenderContextDto {
 
 export interface TaskDto {
   id: string
-  status: string
+  status: TaskStatus | string
   mrUrl: string
   projectPath?: string
   mrIid?: number

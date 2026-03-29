@@ -11,6 +11,7 @@ const STATUS_OPTIONS = [
   { value: 'queued', label: '排队中' },
   { value: 'running', label: '进行中' },
   { value: 'success', label: '已完成' },
+  { value: 'partial', label: '部分成功' },
   { value: 'failed', label: '失败' },
   { value: 'stale', label: '过期' },
 ] as const

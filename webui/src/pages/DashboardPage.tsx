@@ -50,6 +50,7 @@ export default function DashboardPage() {
     if (!data) return []
     const total = data.totals.total
     const success = data.totals.success ?? 0
+    const partial = data.totals.partial ?? 0
     const failed = (data.totals.failed ?? 0) + (data.totals.stale ?? 0)
     const running = data.totals.running ?? 0
     const averagePerDay = data.dailyStats.length > 0
@@ -60,6 +61,7 @@ export default function DashboardPage() {
       { title: '任务总数', value: total, accent: 'primary' },
       { title: '进行中', value: running, accent: 'info' },
       { title: '已完成', value: success, accent: 'success' },
+      { title: '部分成功', value: partial, accent: 'secondary' },
       { title: '失败 / 过期', value: failed, accent: 'danger' },
       { title: '日均任务', value: averagePerDay, accent: 'secondary' },
     ]
@@ -252,7 +254,7 @@ function DashboardSkeleton() {
   return (
     <>
       <div className="metrics-grid">
-        {Array.from({ length: 5 }).map((_, index) => (
+        {Array.from({ length: 6 }).map((_, index) => (
           <div key={index} className="metric-card skeleton-block" style={{ height: 110 }} />
         ))}
       </div>
