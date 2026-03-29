@@ -1,6 +1,6 @@
 import type { SenderContext, TaskStatus } from '../../store/types.js'
 
-const TASK_STATUSES = new Set<TaskStatus>(['queued', 'running', 'success', 'failed', 'stale'])
+const TASK_STATUSES = new Set<TaskStatus>(['queued', 'running', 'success', 'partial', 'failed', 'stale'])
 
 export interface AdminTaskListQueryDto {
   status?: TaskStatus

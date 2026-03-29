@@ -6,7 +6,7 @@ export interface TaskListQueryDto {
   limit?: number
 }
 
-const TASK_STATUSES = new Set<TaskStatus>(['queued', 'running', 'success', 'failed', 'stale'])
+const TASK_STATUSES = new Set<TaskStatus>(['queued', 'running', 'success', 'partial', 'failed', 'stale'])
 
 export function parseTaskListQuery(query: Record<string, unknown>): TaskListQueryDto {
   const status = typeof query.status === 'string' ? query.status : undefined
