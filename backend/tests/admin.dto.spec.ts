@@ -11,17 +11,10 @@ describe('admin dto', () => {
     })
   })
 
-  it('accepts partial as a valid manual task status', () => {
-    expect(parseCreateManualTaskDto({
+  it('rejects partial as a manual task status', () => {
+    expect(() => parseCreateManualTaskDto({
       mrUrl: 'https://gitlab.example.com/group/repo/-/merge_requests/1',
       status: 'partial',
-    })).toEqual({
-      mrUrl: 'https://gitlab.example.com/group/repo/-/merge_requests/1',
-      projectPath: undefined,
-      mrIid: undefined,
-      headSha: undefined,
-      status: 'partial',
-      senderContext: undefined,
-    })
+    })).toThrow('manual task status does not support partial')
   })
 })

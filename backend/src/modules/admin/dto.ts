@@ -1,6 +1,7 @@
 import type { SenderContext, TaskStatus } from '../../store/types.js'
 
 const TASK_STATUSES = new Set<TaskStatus>(['queued', 'running', 'success', 'partial', 'failed', 'stale'])
+const MANUAL_TASK_STATUSES = new Set<TaskStatus>(['queued', 'running', 'success', 'failed', 'stale'])
 
 export interface AdminTaskListQueryDto {
   status?: TaskStatus
@@ -58,6 +59,9 @@ export function parseCreateManualTaskDto(body: Record<string, unknown>): CreateM
   const status = typeof body.status === 'string' ? body.status : undefined
   if (status && !TASK_STATUSES.has(status as TaskStatus)) {
     throw new Error(`invalid task status: ${status}`)
+  }
+  if (status && !MANUAL_TASK_STATUSES.has(status as TaskStatus)) {
+    throw new Error(`manual task status does not support ${status}`)
   }
 
   const senderContext = buildSenderContext(body)

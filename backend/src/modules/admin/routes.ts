@@ -69,7 +69,7 @@ export async function registerAdminRoutes(app: FastifyInstance, services: AppSer
   })
 
   app.get('/admin/api/summary', async () => {
-    const statusKeys = ['queued', 'running', 'success', 'failed', 'stale'] as const
+    const statusKeys = ['queued', 'running', 'success', 'partial', 'failed', 'stale'] as const
     const entries = await Promise.all(statusKeys.map(async (status) => [status, await repositories.taskRepo.countTasks({ status })]))
     const totals = Object.fromEntries(entries) as Record<typeof statusKeys[number], number>
     const total = await repositories.taskRepo.countTasks()
@@ -126,4 +126,3 @@ function buildProjectStats(tasks: Task[], limit = 5) {
     .slice(0, limit)
     .map(([projectPath, total]) => ({ projectPath, total }))
 }
-

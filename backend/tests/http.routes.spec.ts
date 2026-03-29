@@ -202,6 +202,58 @@ describe('http routes characterization', () => {
     })
   })
 
+  it('GET /admin/api/summary includes partial task totals', async () => {
+    const { app, services } = await buildApp()
+    const task = await services.repositories.taskRepo.createTask({
+      mrUrl: 'https://gitlab.example.com/group/repo/-/merge_requests/12',
+      key: 'deep:group/repo:12:head-123',
+      taskType: 'deep_review',
+      projectPath: 'group/repo',
+      mrIid: 12,
+      headSha: 'head-123',
+      sourceBranch: 'feature/foo',
+      targetBranch: 'main',
+      baseSha: 'base-123',
+      mergeBaseSha: 'merge-base-123',
+    } as never)
+    await services.repositories.taskRepo.updateStatus(task.id, 'partial', {
+      reviewStatus: 'success',
+      publishStatus: 'partial',
+      failureCode: 'publish_partial',
+      failureMessage: 'notify failed',
+    })
+
+    const res = await app.inject({
+      method: 'GET',
+      url: '/admin/api/summary',
+    })
+
+    expect(res.statusCode).toBe(200)
+    expect(res.json()).toEqual(expect.objectContaining({
+      totals: expect.objectContaining({
+        partial: 1,
+      }),
+    }))
+  })
+
+  it('POST /admin/api/tasks rejects partial as a manual task status', async () => {
+    const { app } = await buildApp()
+
+    const res = await app.inject({
+      method: 'POST',
+      url: '/admin/api/tasks',
+      payload: {
+        mrUrl: 'https://gitlab.example.com/group/repo/-/merge_requests/13',
+        status: 'partial',
+      },
+    })
+
+    expect(res.statusCode).toBe(400)
+    expect(res.json()).toEqual({
+      error: 'manual task status does not support partial',
+    })
+  })
+
   it('GET /tasks/:id/detail returns task detail with rule snapshots', async () => {
     const { app, services } = await buildApp()
     const rule = await services.repositories.ruleRepo.upsertRule({
