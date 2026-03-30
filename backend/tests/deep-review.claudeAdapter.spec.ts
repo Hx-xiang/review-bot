@@ -203,14 +203,22 @@ describe('createClaudeCodeAdapter', () => {
     const adapter = createClaudeCodeAdapter({
       runCommand: vi.fn().mockResolvedValue({
         exitCode: 1,
-        stdout: '',
-        stderr: 'permission denied',
+        stdout: 'panic: command blocked by sandbox',
+        stderr: '',
       }),
     })
 
     await expect(adapter.run(baseContext)).rejects.toMatchObject({
       code: 'claude_exit_nonzero',
-      message: expect.stringContaining('permission denied'),
+      message: expect.stringContaining('Claude Code exited with code 1'),
+    })
+    await expect(adapter.run(baseContext)).rejects.toMatchObject({
+      code: 'claude_exit_nonzero',
+      message: expect.stringContaining('stdoutPreview'),
+    })
+    await expect(adapter.run(baseContext)).rejects.toMatchObject({
+      code: 'claude_exit_nonzero',
+      message: expect.stringContaining('panic: command blocked by sandbox'),
     })
   })
 

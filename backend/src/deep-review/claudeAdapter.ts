@@ -163,7 +163,13 @@ export function createClaudeCodeAdapter(options?: {
       if (result.exitCode !== 0) {
         throw new DeepReviewError(
           'claude_exit_nonzero',
-          `Claude Code exited with code ${result.exitCode}${result.stderr ? `: ${result.stderr.trim()}` : ''}`,
+          [
+            `Claude Code exited with code ${result.exitCode}${result.stderr ? `: ${result.stderr.trim()}` : ''}`,
+            `stdoutLength=${result.stdout.length}`,
+            `stderrLength=${result.stderr.length}`,
+            `stdoutPreview=${summarizeCommandOutput(result.stdout)}`,
+            `stderrPreview=${summarizeCommandOutput(result.stderr)}`,
+          ].join('; '),
         )
       }
 
