@@ -139,6 +139,49 @@ describe('createClaudeCodeAdapter', () => {
     })
   })
 
+  it('maps blank stdout to claude_empty_output', async () => {
+    const adapter = createClaudeCodeAdapter({
+      runCommand: vi.fn().mockResolvedValue({
+        exitCode: 0,
+        stdout: '\n',
+        stderr: '',
+      }),
+    })
+
+    await expect(adapter.run(baseContext)).rejects.toMatchObject({
+      code: 'claude_empty_output',
+      message: expect.stringContaining('stdoutLength=1'),
+    })
+  })
+
+  it('retries once when claude returns blank stdout', async () => {
+    const runCommand = vi
+      .fn()
+      .mockResolvedValueOnce({
+        exitCode: 0,
+        stdout: '\n',
+        stderr: '',
+      })
+      .mockResolvedValueOnce({
+        exitCode: 0,
+        stdout: JSON.stringify({
+          summary: '重试后成功',
+          riskLevel: 'low',
+          overallConfidence: 'medium',
+          findings: [],
+        }),
+        stderr: '',
+      })
+
+    const adapter = createClaudeCodeAdapter({ runCommand })
+
+    await expect(adapter.run(baseContext)).resolves.toEqual(expect.objectContaining({
+      summary: '重试后成功',
+      riskLevel: 'low',
+    }))
+    expect(runCommand).toHaveBeenCalledTimes(2)
+  })
+
   it('includes stdout diagnostics when json output is truncated', async () => {
     const adapter = createClaudeCodeAdapter({
       runCommand: vi.fn().mockResolvedValue({

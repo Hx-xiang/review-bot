@@ -9,6 +9,8 @@ import {
 
 export { DeepReviewError } from './types.js'
 
+const MAX_EMPTY_STDOUT_ATTEMPTS = 2
+
 function unwrapJsonCodeFence(raw: string): string {
   const trimmed = raw.trim()
   const fenced = trimmed.match(/^```(?:json)?\s*\n?([\s\S]*?)\n?```$/i)
@@ -145,19 +147,37 @@ export function createClaudeCodeAdapter(options?: {
 
   return {
     async run(context) {
-      let result: ClaudeCodeCommandResult
-      try {
-        result = await runCommand({
-          cwd: context.workspacePath,
-          prompt: buildPrompt(context),
-          timeoutMs,
-        })
-      } catch (error) {
-        if (error instanceof DeepReviewError) {
-          throw error
+      let result: ClaudeCodeCommandResult | undefined
+      for (let attempt = 1; attempt <= MAX_EMPTY_STDOUT_ATTEMPTS; attempt += 1) {
+        try {
+          result = await runCommand({
+            cwd: context.workspacePath,
+            prompt: buildPrompt(context),
+            timeoutMs,
+          })
+        } catch (error) {
+          if (error instanceof DeepReviewError) {
+            throw error
+          }
+
+          throw new DeepReviewError('claude_execute_failed', error instanceof Error ? error.message : String(error))
         }
 
-        throw new DeepReviewError('claude_execute_failed', error instanceof Error ? error.message : String(error))
+        if (result.stdout.trim() !== '' || attempt === MAX_EMPTY_STDOUT_ATTEMPTS) {
+          break
+        }
+
+        console.warn('[deep-review] retrying claude command after blank stdout', {
+          mrUrl: context.mrUrl,
+          projectPath: context.projectPath,
+          attempt,
+          stdoutLength: result.stdout.length,
+          stderrLength: result.stderr.length,
+        })
+      }
+
+      if (!result) {
+        throw new DeepReviewError('claude_execute_failed', 'Claude Code did not return a command result')
       }
 
       if (result.exitCode !== 0) {
@@ -175,6 +195,19 @@ export function createClaudeCodeAdapter(options?: {
 
       let parsed: unknown
       const normalizedStdout = unwrapJsonCodeFence(result.stdout)
+      if (!normalizedStdout) {
+        throw new DeepReviewError(
+          'claude_empty_output',
+          [
+            'Claude Code returned empty stdout',
+            `stdoutLength=${result.stdout.length}`,
+            `stderrLength=${result.stderr.length}`,
+            `stdoutPreview=${summarizeCommandOutput(result.stdout)}`,
+            `stderrPreview=${summarizeCommandOutput(result.stderr)}`,
+          ].join('; '),
+        )
+      }
+
       try {
         parsed = JSON.parse(normalizedStdout)
       } catch (error) {
