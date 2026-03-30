@@ -9,6 +9,47 @@ import {
 
 export { DeepReviewError } from './types.js'
 
+function unwrapJsonCodeFence(raw: string): string {
+  const trimmed = raw.trim()
+  const fenced = trimmed.match(/^```(?:json)?\s*\n?([\s\S]*?)\n?```$/i)
+  return fenced ? fenced[1].trim() : trimmed
+}
+
+function summarizeCommandOutput(value: string, limit = 200): string {
+  const normalized = value.replace(/\s+/g, ' ').trim()
+  if (!normalized) return '(empty)'
+  return normalized.length <= limit ? normalized : `${normalized.slice(0, limit)}...`
+}
+
+function sanitizeNodeOptions(value: string | undefined): string | undefined {
+  if (!value) return value
+
+  const tokens = value
+    .split(/\s+/)
+    .map((token) => token.trim())
+    .filter(Boolean)
+    .filter((token) => !token.startsWith('--inspect'))
+
+  return tokens.length > 0 ? tokens.join(' ') : undefined
+}
+
+export function buildClaudeCommandEnv(
+  env: NodeJS.ProcessEnv = process.env,
+): NodeJS.ProcessEnv {
+  const nextEnv: NodeJS.ProcessEnv = { ...env }
+  const sanitizedNodeOptions = sanitizeNodeOptions(env.NODE_OPTIONS)
+
+  if (sanitizedNodeOptions) {
+    nextEnv.NODE_OPTIONS = sanitizedNodeOptions
+  } else {
+    delete nextEnv.NODE_OPTIONS
+  }
+
+  delete nextEnv.VSCODE_INSPECTOR_OPTIONS
+
+  return nextEnv
+}
+
 function buildPrompt(context: DeepReviewContext): string {
   return [
     'You are performing a deep repository review.',
@@ -37,6 +78,7 @@ async function defaultRunCommand(input: {
       cwd: input.cwd,
       stdio: ['ignore', 'pipe', 'pipe'],
       shell: false,
+      env: buildClaudeCommandEnv(),
     })
 
     let stdout = ''
@@ -106,12 +148,20 @@ export function createClaudeCodeAdapter(options?: {
       }
 
       let parsed: unknown
+      const normalizedStdout = unwrapJsonCodeFence(result.stdout)
       try {
-        parsed = JSON.parse(result.stdout)
+        parsed = JSON.parse(normalizedStdout)
       } catch (error) {
+        const message = error instanceof Error ? error.message : 'Invalid JSON output from Claude Code'
         throw new DeepReviewError(
           'claude_invalid_json',
-          error instanceof Error ? error.message : 'Invalid JSON output from Claude Code',
+          [
+            message,
+            `stdoutLength=${result.stdout.length}`,
+            `stderrLength=${result.stderr.length}`,
+            `stdoutPreview=${summarizeCommandOutput(result.stdout)}`,
+            `stderrPreview=${summarizeCommandOutput(result.stderr)}`,
+          ].join('; '),
         )
       }
 

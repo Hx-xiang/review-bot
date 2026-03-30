@@ -1,5 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
-import { createClaudeCodeAdapter, DeepReviewError } from '../src/deep-review/claudeAdapter.js'
+import {
+  buildClaudeCommandEnv,
+  createClaudeCodeAdapter,
+  DeepReviewError,
+} from '../src/deep-review/claudeAdapter.js'
 
 const baseContext = {
   mrUrl: 'https://gitlab.example.com/group/repo/-/merge_requests/1',
@@ -17,6 +21,18 @@ const baseContext = {
 } as const
 
 describe('createClaudeCodeAdapter', () => {
+  it('removes debugger flags from claude child process environment', () => {
+    const env = buildClaudeCommandEnv({
+      NODE_OPTIONS: '--inspect --trace-warnings',
+      VSCODE_INSPECTOR_OPTIONS: '{"inspectorIpc":"/tmp/node-cdp.sock"}',
+      PATH: '/usr/bin',
+    })
+
+    expect(env.NODE_OPTIONS).toBe('--trace-warnings')
+    expect(env.VSCODE_INSPECTOR_OPTIONS).toBeUndefined()
+    expect(env.PATH).toBe('/usr/bin')
+  })
+
   it('accepts valid JSON output', async () => {
     const adapter = createClaudeCodeAdapter({
       runCommand: vi.fn().mockResolvedValue({
@@ -52,6 +68,30 @@ describe('createClaudeCodeAdapter', () => {
     }))
   })
 
+  it('accepts json wrapped in markdown code fences', async () => {
+    const adapter = createClaudeCodeAdapter({
+      runCommand: vi.fn().mockResolvedValue({
+        exitCode: 0,
+        stdout: [
+          '```json',
+          JSON.stringify({
+            summary: '发现一个高风险问题',
+            riskLevel: 'high',
+            overallConfidence: 'high',
+            findings: [],
+          }, null, 2),
+          '```',
+        ].join('\n'),
+        stderr: '',
+      }),
+    })
+
+    await expect(adapter.run(baseContext)).resolves.toEqual(expect.objectContaining({
+      summary: '发现一个高风险问题',
+      riskLevel: 'high',
+    }))
+  })
+
   it('maps invalid json output to claude_invalid_json', async () => {
     const adapter = createClaudeCodeAdapter({
       runCommand: vi.fn().mockResolvedValue({
@@ -63,6 +103,21 @@ describe('createClaudeCodeAdapter', () => {
 
     await expect(adapter.run(baseContext)).rejects.toMatchObject({
       code: 'claude_invalid_json',
+    })
+  })
+
+  it('includes stdout diagnostics when json output is truncated', async () => {
+    const adapter = createClaudeCodeAdapter({
+      runCommand: vi.fn().mockResolvedValue({
+        exitCode: 0,
+        stdout: '{"summary":"cut off"',
+        stderr: '',
+      }),
+    })
+
+    await expect(adapter.run(baseContext)).rejects.toMatchObject({
+      code: 'claude_invalid_json',
+      message: expect.stringContaining('stdoutPreview'),
     })
   })
 
