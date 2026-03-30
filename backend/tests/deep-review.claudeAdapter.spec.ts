@@ -92,6 +92,39 @@ describe('createClaudeCodeAdapter', () => {
     }))
   })
 
+  it('normalizes common severity aliases from claude output', async () => {
+    const adapter = createClaudeCodeAdapter({
+      runCommand: vi.fn().mockResolvedValue({
+        exitCode: 0,
+        stdout: JSON.stringify({
+          summary: '发现一个中风险问题',
+          riskLevel: 'Moderate',
+          overallConfidence: 'HIGH',
+          findings: [
+            {
+              severity: 'critical',
+              category: 'correctness',
+              title: '空值判断缺失',
+              evidence: '这里直接访问了可能为 null 的对象属性。',
+              suggestion: '先校验对象是否存在，再继续读取字段。',
+            },
+          ],
+        }),
+        stderr: '',
+      }),
+    })
+
+    await expect(adapter.run(baseContext)).resolves.toEqual(expect.objectContaining({
+      riskLevel: 'medium',
+      overallConfidence: 'high',
+      findings: [
+        expect.objectContaining({
+          severity: 'high',
+        }),
+      ],
+    }))
+  })
+
   it('maps invalid json output to claude_invalid_json', async () => {
     const adapter = createClaudeCodeAdapter({
       runCommand: vi.fn().mockResolvedValue({
@@ -138,6 +171,34 @@ describe('createClaudeCodeAdapter', () => {
     })
   })
 
+  it('includes output diagnostics when schema validation fails', async () => {
+    const adapter = createClaudeCodeAdapter({
+      runCommand: vi.fn().mockResolvedValue({
+        exitCode: 0,
+        stdout: JSON.stringify({
+          summary: '存在风险',
+          riskLevel: 'urgent',
+          overallConfidence: 'high',
+          findings: [],
+        }),
+        stderr: 'model used nonstandard label',
+      }),
+    })
+
+    await expect(adapter.run(baseContext)).rejects.toMatchObject({
+      code: 'claude_schema_invalid',
+      message: expect.stringContaining('riskLevel must be low|medium|high, got: urgent'),
+    })
+    await expect(adapter.run(baseContext)).rejects.toMatchObject({
+      code: 'claude_schema_invalid',
+      message: expect.stringContaining('stdoutPreview'),
+    })
+    await expect(adapter.run(baseContext)).rejects.toMatchObject({
+      code: 'claude_schema_invalid',
+      message: expect.stringContaining('stderrPreview'),
+    })
+  })
+
   it('maps non-zero exit to claude_exit_nonzero', async () => {
     const adapter = createClaudeCodeAdapter({
       runCommand: vi.fn().mockResolvedValue({
@@ -161,5 +222,31 @@ describe('createClaudeCodeAdapter', () => {
     await expect(adapter.run(baseContext)).rejects.toMatchObject({
       code: 'claude_timeout',
     })
+  })
+
+  it('includes explicit schema instructions in the claude prompt', async () => {
+    const runCommand = vi.fn().mockResolvedValue({
+      exitCode: 0,
+      stdout: JSON.stringify({
+        summary: '未发现高风险问题',
+        riskLevel: 'low',
+        overallConfidence: 'medium',
+        findings: [],
+      }),
+      stderr: '',
+    })
+    const adapter = createClaudeCodeAdapter({ runCommand })
+
+    await adapter.run(baseContext)
+
+    expect(runCommand).toHaveBeenCalledWith(expect.objectContaining({
+      prompt: expect.stringContaining('"riskLevel": "low" | "medium" | "high"'),
+    }))
+    expect(runCommand).toHaveBeenCalledWith(expect.objectContaining({
+      prompt: expect.stringContaining('"severity": "low" | "medium" | "high"'),
+    }))
+    expect(runCommand).toHaveBeenCalledWith(expect.objectContaining({
+      prompt: expect.stringContaining('Return JSON only.'),
+    }))
   })
 })

@@ -1,6 +1,20 @@
 import { DeepReviewError, type DeepReviewCategory, type DeepReviewResult, type DeepReviewSeverity } from './types.js'
 
 const SEVERITIES = new Set<DeepReviewSeverity>(['low', 'medium', 'high'])
+const SEVERITY_ALIASES: Record<string, DeepReviewSeverity> = {
+  low: 'low',
+  minor: 'low',
+  info: 'low',
+  informational: 'low',
+  none: 'low',
+  medium: 'medium',
+  moderate: 'medium',
+  med: 'medium',
+  high: 'high',
+  severe: 'high',
+  critical: 'high',
+  blocker: 'high',
+}
 const CATEGORIES = new Set<DeepReviewCategory>([
   'correctness',
   'regression',
@@ -22,11 +36,18 @@ function assertString(value: unknown, field: string): string {
 }
 
 function assertSeverity(value: unknown, field: string): DeepReviewSeverity {
-  if (typeof value !== 'string' || !SEVERITIES.has(value as DeepReviewSeverity)) {
+  if (typeof value !== 'string') {
     throw new DeepReviewError('claude_schema_invalid', `${field} must be low|medium|high`)
   }
 
-  return value as DeepReviewSeverity
+  const normalized = value.trim().toLowerCase().replace(/[\s_-]+risk$/, '')
+  const severity = SEVERITY_ALIASES[normalized]
+
+  if (!severity || !SEVERITIES.has(severity)) {
+    throw new DeepReviewError('claude_schema_invalid', `${field} must be low|medium|high, got: ${value}`)
+  }
+
+  return severity
 }
 
 function assertFindings(value: unknown): DeepReviewResult['findings'] {

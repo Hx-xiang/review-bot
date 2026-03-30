@@ -57,6 +57,26 @@ function buildPrompt(context: DeepReviewContext): string {
     '- Use only read-only commands.',
     '- Do not modify files.',
     '- Return JSON only.',
+    '- The JSON must exactly match this schema:',
+    '{',
+    '  "summary": string,',
+    '  "riskLevel": "low" | "medium" | "high",',
+    '  "overallConfidence": "low" | "medium" | "high",',
+    '  "findings": [',
+    '    {',
+    '      "severity": "low" | "medium" | "high",',
+    '      "category": "correctness" | "regression" | "security" | "data_consistency" | "missing_test",',
+    '      "title": string,',
+    '      "filePath": string (optional),',
+    '      "line": number (optional, positive integer),',
+    '      "evidence": string,',
+    '      "suggestion": string',
+    '    }',
+    '  ],',
+    '  "followUp": string (optional)',
+    '}',
+    '- findings must contain at most 5 items.',
+    '- Do not use any other severity labels such as critical, moderate, info, or none.',
     '',
     `MR: ${context.mrUrl}`,
     `Project: ${context.projectPath}`,
@@ -165,7 +185,24 @@ export function createClaudeCodeAdapter(options?: {
         )
       }
 
-      return validateDeepReviewResult(parsed)
+      try {
+        return validateDeepReviewResult(parsed)
+      } catch (error) {
+        if (error instanceof DeepReviewError && error.code === 'claude_schema_invalid') {
+          throw new DeepReviewError(
+            error.code,
+            [
+              error.message,
+              `stdoutLength=${result.stdout.length}`,
+              `stderrLength=${result.stderr.length}`,
+              `stdoutPreview=${summarizeCommandOutput(result.stdout)}`,
+              `stderrPreview=${summarizeCommandOutput(result.stderr)}`,
+            ].join('; '),
+          )
+        }
+
+        throw error
+      }
     },
   }
 }
