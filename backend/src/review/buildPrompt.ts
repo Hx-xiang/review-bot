@@ -33,6 +33,7 @@ ${fileSections}
 
 ## 任务要求
 请仔细阅读以上 diff，对代码质量、安全性、可维护性、性能等方面进行评审。
+所有面向用户的评审内容必须使用简体中文，包括 summary、blocking_findings.message、suggestions.message，以及 findings 中的 summary 和 body。
 
 请以 JSON 格式输出结果，字段说明如下：
 - summary：对本次 MR 的整体描述（1-3句话）

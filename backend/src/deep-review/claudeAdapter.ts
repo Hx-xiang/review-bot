@@ -100,6 +100,8 @@ function buildPrompt(context: DeepReviewContext): string {
     '- Use only read-only commands.',
     '- Do not modify files.',
     '- Return JSON only.',
+    '- All user-facing review content must be written in Simplified Chinese.',
+    '- This Chinese-only requirement applies to summary, findings.title, findings.evidence, findings.suggestion, and followUp.',
     '- The JSON must exactly match this schema:',
     '{',
     '  "summary": string,',

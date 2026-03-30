@@ -334,5 +334,8 @@ describe('createClaudeCodeAdapter', () => {
     expect(runCommand).toHaveBeenCalledWith(expect.objectContaining({
       prompt: expect.stringContaining('Return JSON only.'),
     }))
+    expect(runCommand).toHaveBeenCalledWith(expect.objectContaining({
+      prompt: expect.stringContaining('All user-facing review content must be written in Simplified Chinese.'),
+    }))
   })
 })

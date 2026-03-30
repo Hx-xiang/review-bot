@@ -354,6 +354,25 @@ describe('runReview', () => {
     expect(mockFetch).toHaveBeenCalledTimes(2)
   })
 
+  it('asks the model to return user-facing review content in Chinese', async () => {
+    const client = makeMockClient()
+    mockFetch.mockResolvedValueOnce(makeOpenRouterResponse({
+      summary: '已使用中文返回',
+      blocking_findings: [],
+      suggestions: [],
+      findings: [],
+    }))
+
+    await runReview(client, 'group/repo', 13, '', config)
+
+    const requestInit = mockFetch.mock.calls[0]?.[1] as RequestInit | undefined
+    const payload = JSON.parse(String(requestInit?.body)) as {
+      messages: Array<{ role: string; content: string }>
+    }
+
+    expect(payload.messages[0]?.content).toContain('所有面向用户的评审内容必须使用简体中文')
+  })
+
   it('retries JSON repair when the first repaired payload is still malformed', async () => {
     const client = makeMockClient()
     mockFetch
