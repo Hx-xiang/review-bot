@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
   buildClaudeCommandEnv,
+  buildClaudeCommandArgs,
   createClaudeCodeAdapter,
   DeepReviewError,
 } from '../src/deep-review/claudeAdapter.js'
@@ -31,6 +32,15 @@ describe('createClaudeCodeAdapter', () => {
     expect(env.NODE_OPTIONS).toBe('--trace-warnings')
     expect(env.VSCODE_INSPECTOR_OPTIONS).toBeUndefined()
     expect(env.PATH).toBe('/usr/bin')
+  })
+
+  it('builds claude cli args for structured json output', () => {
+    expect(buildClaudeCommandArgs('review prompt')).toEqual([
+      '-p',
+      '--output-format',
+      'json',
+      'review prompt',
+    ])
   })
 
   it('accepts valid JSON output', async () => {
@@ -89,6 +99,31 @@ describe('createClaudeCodeAdapter', () => {
     await expect(adapter.run(baseContext)).resolves.toEqual(expect.objectContaining({
       summary: '发现一个高风险问题',
       riskLevel: 'high',
+    }))
+  })
+
+  it('accepts claude sdk json envelope output', async () => {
+    const adapter = createClaudeCodeAdapter({
+      runCommand: vi.fn().mockResolvedValue({
+        exitCode: 0,
+        stdout: JSON.stringify({
+          type: 'result',
+          subtype: 'success',
+          is_error: false,
+          result: JSON.stringify({
+            summary: '通过 sdk envelope 返回',
+            riskLevel: 'low',
+            overallConfidence: 'medium',
+            findings: [],
+          }),
+        }),
+        stderr: '',
+      }),
+    })
+
+    await expect(adapter.run(baseContext)).resolves.toEqual(expect.objectContaining({
+      summary: '通过 sdk envelope 返回',
+      riskLevel: 'low',
     }))
   })
 

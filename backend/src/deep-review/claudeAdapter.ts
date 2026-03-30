@@ -11,10 +11,51 @@ export { DeepReviewError } from './types.js'
 
 const MAX_EMPTY_STDOUT_ATTEMPTS = 2
 
+interface ClaudeJsonEnvelope {
+  type?: unknown
+  subtype?: unknown
+  is_error?: unknown
+  result?: unknown
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+export function buildClaudeCommandArgs(prompt: string): string[] {
+  return ['-p', '--output-format', 'json', prompt]
+}
+
 function unwrapJsonCodeFence(raw: string): string {
   const trimmed = raw.trim()
   const fenced = trimmed.match(/^```(?:json)?\s*\n?([\s\S]*?)\n?```$/i)
   return fenced ? fenced[1].trim() : trimmed
+}
+
+function unwrapClaudeEnvelope(raw: string): string {
+  const normalized = unwrapJsonCodeFence(raw)
+  if (!normalized) {
+    return normalized
+  }
+
+  try {
+    const parsed = JSON.parse(normalized) as ClaudeJsonEnvelope
+    if (!isRecord(parsed) || !Object.prototype.hasOwnProperty.call(parsed, 'result')) {
+      return normalized
+    }
+
+    if (typeof parsed.result === 'string') {
+      return unwrapJsonCodeFence(parsed.result)
+    }
+
+    if (parsed.result === undefined) {
+      return ''
+    }
+
+    return JSON.stringify(parsed.result)
+  } catch {
+    return normalized
+  }
 }
 
 function summarizeCommandOutput(value: string, limit = 200): string {
@@ -96,7 +137,7 @@ async function defaultRunCommand(input: {
   timeoutMs: number
 }): Promise<ClaudeCodeCommandResult> {
   return await new Promise<ClaudeCodeCommandResult>((resolve, reject) => {
-    const proc = spawn('claude', ['-p', input.prompt], {
+    const proc = spawn('claude', buildClaudeCommandArgs(input.prompt), {
       cwd: input.cwd,
       stdio: ['ignore', 'pipe', 'pipe'],
       shell: false,
@@ -194,7 +235,7 @@ export function createClaudeCodeAdapter(options?: {
       }
 
       let parsed: unknown
-      const normalizedStdout = unwrapJsonCodeFence(result.stdout)
+      const normalizedStdout = unwrapClaudeEnvelope(result.stdout)
       if (!normalizedStdout) {
         throw new DeepReviewError(
           'claude_empty_output',
