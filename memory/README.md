@@ -11,3 +11,6 @@
 - `skills/`：skill 使用经验。
 - `policies/`：policy 调整经验。
 - `candidates/`：未确认候选知识。
+- `wiki/`：人工确认后由 agent 维护的 Markdown 知识提炼层。
+
+Wiki 规则见 `docs/21-Wiki式知识沉淀.md`。

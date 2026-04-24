@@ -39,6 +39,7 @@
 - 目录规范：读写 `docs/05-目录约定.md`
 - AI 行为质量评估：读写 `docs/06-评估体系.md` 和 `eval/`
 - 学习、记忆、知识沉淀：读写 `docs/07-学习系统.md` 和 `memory/`
+- Wiki 式知识沉淀：读写 `docs/21-Wiki式知识沉淀.md` 和 `memory/wiki/`
 - Skill 规范：读写 `docs/08-技能体系.md` 和 `skills/`
 - Trace、Guardrails、Hooks、命令协议：读写 `docs/10-*` 到 `docs/14-*`
 - 安全、权限、secret、数据边界：读写 `docs/15-安全权限与数据边界.md`
@@ -71,6 +72,7 @@
 ## 禁止事项
 
 - 不要把未经确认的学习结果写入 `AGENTS.md`。
+- 不要把 wiki 页面当作事实源；事实源仍然是 `ExecutionReport`、trace、`FeedbackEvent` 和 `EvalLabel`。
 - 不要让定时任务自动修改线上 policy、skill 或最高规则。
 - 不要把全仓库无差别塞给模型。
 - 不要在证据不足时发布评论。
