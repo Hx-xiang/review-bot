@@ -20,6 +20,9 @@ describe("runLocalReplay", () => {
     expect(result.executionReport.findings_total).toBe(1);
     expect(result.executionReport.comments_published).toBe(1);
     expect(result.executionReport.guardrail_decisions).toContain("finding_evidence_resolved");
+    expect(result.executionReport.guardrail_decisions).toContain("token_budget_available");
+    expect(result.executionReport.guardrail_decisions).toContain("file_budget_available");
+    expect(result.executionReport.guardrail_decisions).toContain("retrieval_trace_complete");
     expect(result.traceEvents.map((event) => event.event_type)).toContain("finding_generated");
   });
 
@@ -55,6 +58,9 @@ describe("runLocalReplay", () => {
       "evidence_present",
       "comment_budget_exhausted",
       "finding_evidence_resolved",
+      "token_budget_available",
+      "file_budget_available",
+      "retrieval_trace_complete",
     ]);
   });
 });

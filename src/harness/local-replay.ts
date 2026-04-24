@@ -1,6 +1,8 @@
 import { createHash } from "node:crypto";
 
+import { evaluateContextBudget } from "../context/context-budget.js";
 import { validateFindingEvidence } from "../context/finding-evidence.js";
+import { validateRetrievalTraceCoverage } from "../context/retrieval-trace.js";
 import { evaluateOutputGuardrail } from "../guardrails/output-guardrail.js";
 import { applyReviewPolicy } from "../policies/review-policy.js";
 
@@ -119,6 +121,22 @@ export function runLocalReplay(input: unknown) {
   };
 
   const contextBundle = buildContextBundle(executionId, fixture);
+  const contextBudgetDecision = evaluateContextBudget({
+    budget: {
+      maxContextTokens: reviewPlan.context_budget.max_context_tokens,
+      maxFilesRead: reviewPlan.context_budget.max_files_read,
+    },
+    items: contextBundle.items.map((item) => ({
+      sourceRef: item.source_ref,
+      tokenEstimate: item.token_estimate,
+    })),
+  });
+  const retrievalTraceDecision = validateRetrievalTraceCoverage({
+    contextItems: contextBundle.items.map((item) => ({ contextId: item.context_id })),
+    retrievalTrace: contextBundle.retrieval_trace.map((trace) => ({
+      contextId: trace.context_id,
+    })),
+  });
   const policyFinding = {
     finding_id: `finding_${hash(`${executionId}:null-session`)}`,
     skill: "bug-risk-review",
@@ -197,7 +215,12 @@ export function runLocalReplay(input: unknown) {
     comments_suppressed: suppressedCount,
     fix_proposals_generated: 0,
     policy_decisions: [policyDecision?.reason ?? "policy_not_evaluated"],
-    guardrail_decisions: [...guardrailDecision.decisions, ...evidenceDecision.decisions],
+    guardrail_decisions: [
+      ...guardrailDecision.decisions,
+      ...evidenceDecision.decisions,
+      ...contextBudgetDecision.decisions,
+      ...retrievalTraceDecision.decisions,
+    ],
     cost: { tokens: 0 },
     latency_ms: execution.latency_ms,
     artifacts: [traceId],
