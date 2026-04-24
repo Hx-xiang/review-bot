@@ -41,6 +41,7 @@
 - 学习、记忆、知识沉淀：读写 `docs/07-学习系统.md` 和 `memory/`
 - Skill 规范：读写 `docs/08-技能体系.md` 和 `skills/`
 - Trace、Guardrails、Hooks、命令协议：读写 `docs/10-*` 到 `docs/14-*`
+- 安全、权限、secret、数据边界：读写 `docs/15-安全权限与数据边界.md`
 - 审计、人工评价、学习闭环：读写 `docs/19-审计评价与学习闭环.md`
 
 ## 开发流程
@@ -73,6 +74,7 @@
 - 不要把 `Finding` 和 `ReviewComment` 合并成一个对象。
 - 不要绕过 `ExecutionReport`、trace 或 eval 记录。
 - 不要把人工反馈写成散落的自然语言结论；必须绑定对象 ID 并进入 `FeedbackEvent` 或 `EvalLabel`。
+- 不要把 secret、token、private key 写入 trace、memory、eval、examples 或文档。
 
 ## 验证要求
 

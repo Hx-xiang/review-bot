@@ -29,3 +29,4 @@ Guardrails 是发布前最后一道安全和质量闸门。
 
 - Guardrail 失败时默认不发布。
 - 失败原因必须进入 execution report。
+- 安全、secret 和数据脱敏边界见 `docs/15-安全权限与数据边界.md`。
