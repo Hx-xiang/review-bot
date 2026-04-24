@@ -35,3 +35,4 @@ Trace 是每次 execution 的可解释记录。
 - Trace 中不能泄露不应持久化的敏感内容。
 - Trace event 的结构契约见 `schemas/trace-event.schema.json`。
 - Execution 失败、重试、取消和 rate limit 事件必须按 `docs/17-执行可靠性.md` 记录。
+- 上下文召回必须按 `docs/18-上下文预算与来源追踪.md` 记录 retrieval trace。
