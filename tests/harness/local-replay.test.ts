@@ -36,4 +36,23 @@ describe("runLocalReplay", () => {
     expect(result.executionReport.comments_published).toBe(0);
     expect(result.executionReport.comments_suppressed).toBe(1);
   });
+
+  it("blocks comment creation when the output guardrail budget is exhausted", async () => {
+    const fixture = JSON.parse(
+      await readFile("tests/fixtures/replay/simple-pr.json", "utf8"),
+    ) as Record<string, unknown>;
+    fixture.published_comment_count = 5;
+
+    const result = runLocalReplay(fixture);
+
+    expect(result.findings[0]?.should_publish).toBe(false);
+    expect(result.findings[0]?.suppression_reason).toBe("comment_budget_exhausted");
+    expect(result.reviewComments).toEqual([]);
+    expect(result.executionReport.comments_published).toBe(0);
+    expect(result.executionReport.comments_suppressed).toBe(1);
+    expect(result.executionReport.guardrail_decisions).toEqual([
+      "evidence_present",
+      "comment_budget_exhausted",
+    ]);
+  });
 });

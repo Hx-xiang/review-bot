@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 
+import { evaluateOutputGuardrail } from "../guardrails/output-guardrail.js";
 import { applyReviewPolicy } from "../policies/review-policy.js";
 
 type ReplayTrigger = {
@@ -27,6 +28,7 @@ type ReplayFixture = {
     content: string;
   }>;
   finding_confidence?: number;
+  published_comment_count?: number;
 };
 
 export function runLocalReplay(input: unknown) {
@@ -145,11 +147,26 @@ export function runLocalReplay(input: unknown) {
       maxComments: policy.max_comments,
     },
   });
-  const finding = {
+  const policyAppliedFinding = {
     ...policyFinding,
     should_publish: policyDecision?.shouldPublish ?? false,
     suppression_reason:
       policyDecision && !policyDecision.shouldPublish ? policyDecision.reason : null,
+  };
+  const guardrailDecision = evaluateOutputGuardrail({
+    finding: {
+      findingId: policyAppliedFinding.finding_id,
+      evidence: policyAppliedFinding.evidence,
+    },
+    publishedCommentCount: fixture.published_comment_count ?? 0,
+    maxComments: policy.max_comments,
+  });
+  const finding = {
+    ...policyAppliedFinding,
+    should_publish: policyAppliedFinding.should_publish && guardrailDecision.passed,
+    suppression_reason:
+      policyAppliedFinding.suppression_reason ??
+      (guardrailDecision.passed ? null : "comment_budget_exhausted"),
   };
 
   const reviewComments = finding.should_publish
@@ -175,9 +192,7 @@ export function runLocalReplay(input: unknown) {
     comments_suppressed: suppressedCount,
     fix_proposals_generated: 0,
     policy_decisions: [policyDecision?.reason ?? "policy_not_evaluated"],
-    guardrail_decisions: finding.should_publish
-      ? ["evidence_present", "comment_budget_available"]
-      : ["not_published"],
+    guardrail_decisions: guardrailDecision.decisions,
     cost: { tokens: 0 },
     latency_ms: execution.latency_ms,
     artifacts: [traceId],
