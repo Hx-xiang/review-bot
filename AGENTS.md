@@ -43,6 +43,7 @@
 - Trace、Guardrails、Hooks、命令协议：读写 `docs/10-*` 到 `docs/14-*`
 - 安全、权限、secret、数据边界：读写 `docs/15-安全权限与数据边界.md`
 - 配置层级、allow/deny、运行模式：读写 `docs/16-配置层级与运行模式.md`
+- 幂等、重试、并发、取消、rate limit：读写 `docs/17-执行可靠性.md`
 - 审计、人工评价、学习闭环：读写 `docs/19-审计评价与学习闭环.md`
 
 ## 开发流程
