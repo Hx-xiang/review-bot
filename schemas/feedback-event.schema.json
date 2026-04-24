@@ -1,0 +1,61 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://review-bot.local/schemas/feedback-event.schema.json",
+  "title": "FeedbackEvent",
+  "type": "object",
+  "required": [
+    "feedback_id",
+    "execution_id",
+    "target_type",
+    "target_id",
+    "label",
+    "source",
+    "created_at"
+  ],
+  "properties": {
+    "feedback_id": { "type": "string" },
+    "execution_id": { "type": "string" },
+    "target_type": {
+      "type": "string",
+      "enum": ["review_comment", "finding", "fix_proposal", "execution"]
+    },
+    "target_id": { "type": "string" },
+    "label": {
+      "type": "string",
+      "enum": [
+        "useful",
+        "low_value",
+        "false_positive",
+        "insufficient_evidence",
+        "accepted",
+        "rejected",
+        "fix_success",
+        "partial_success",
+        "fix_failed",
+        "too_risky",
+        "not_used",
+        "helpful",
+        "too_noisy",
+        "missed_important_issue",
+        "insufficient_context",
+        "too_slow",
+        "too_expensive"
+      ]
+    },
+    "note": {
+      "type": ["string", "null"]
+    },
+    "source": {
+      "type": "string",
+      "enum": ["github_command", "eval_labeling", "api", "manual_file"]
+    },
+    "created_by": {
+      "type": ["string", "null"]
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "additionalProperties": false
+}

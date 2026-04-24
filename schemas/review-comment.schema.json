@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://review-bot.local/schemas/review-comment.schema.json",
+  "title": "ReviewComment",
+  "type": "object",
+  "required": ["comment_id", "finding_id", "body", "file_path", "line", "side", "kind"],
+  "properties": {
+    "comment_id": { "type": "string" },
+    "finding_id": { "type": "string" },
+    "body": { "type": "string" },
+    "file_path": { "type": "string" },
+    "line": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "side": {
+      "type": "string",
+      "enum": ["LEFT", "RIGHT"]
+    },
+    "kind": {
+      "type": "string",
+      "enum": ["inline", "summary"]
+    }
+  },
+  "additionalProperties": false
+}

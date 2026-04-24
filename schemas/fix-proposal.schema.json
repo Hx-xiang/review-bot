@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://review-bot.local/schemas/fix-proposal.schema.json",
+  "title": "FixProposal",
+  "type": "object",
+  "required": [
+    "proposal_id",
+    "finding_id",
+    "strategy",
+    "summary",
+    "risk_level",
+    "verification_plan"
+  ],
+  "properties": {
+    "proposal_id": { "type": "string" },
+    "finding_id": { "type": "string" },
+    "strategy": {
+      "type": "string",
+      "enum": ["text", "unified_diff", "github_suggested_change"]
+    },
+    "summary": { "type": "string" },
+    "patch": {
+      "type": ["string", "null"]
+    },
+    "risk_level": {
+      "type": "string",
+      "enum": ["low", "medium", "high"]
+    },
+    "verification_plan": {
+      "type": "array",
+      "items": { "type": "string" },
+      "minItems": 1
+    }
+  },
+  "additionalProperties": false
+}

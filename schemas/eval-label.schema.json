@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://review-bot.local/schemas/eval-label.schema.json",
+  "title": "EvalLabel",
+  "type": "object",
+  "required": [
+    "label_id",
+    "execution_id",
+    "target_type",
+    "target_id",
+    "label",
+    "label_source",
+    "created_at"
+  ],
+  "properties": {
+    "label_id": { "type": "string" },
+    "execution_id": { "type": "string" },
+    "target_type": {
+      "type": "string",
+      "enum": ["review_comment", "finding", "fix_proposal", "execution"]
+    },
+    "target_id": { "type": "string" },
+    "label": {
+      "type": "string",
+      "enum": [
+        "valid",
+        "invalid",
+        "low_value",
+        "insufficient_evidence",
+        "fix_success",
+        "partial_success",
+        "fix_failed",
+        "helpful",
+        "too_noisy",
+        "missed_important_issue",
+        "insufficient_context"
+      ]
+    },
+    "score": {
+      "type": ["number", "null"],
+      "minimum": 0,
+      "maximum": 1
+    },
+    "label_source": {
+      "type": "string",
+      "enum": ["human", "programmatic", "model_assisted"]
+    },
+    "rationale": {
+      "type": ["string", "null"]
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "additionalProperties": false
+}

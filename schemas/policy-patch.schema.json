@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://review-bot.local/schemas/policy-patch.schema.json",
+  "title": "PolicyPatch",
+  "type": "object",
+  "required": [
+    "patch_id",
+    "source_candidate_id",
+    "target_policy",
+    "summary",
+    "proposed_change",
+    "expected_effect",
+    "status",
+    "created_at"
+  ],
+  "properties": {
+    "patch_id": { "type": "string" },
+    "source_candidate_id": { "type": "string" },
+    "target_policy": { "type": "string" },
+    "summary": { "type": "string" },
+    "proposed_change": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "expected_effect": { "type": "string" },
+    "eval_replay_required": {
+      "type": "boolean",
+      "default": true
+    },
+    "status": {
+      "type": "string",
+      "enum": ["candidate", "accepted", "rejected", "rolled_back"]
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "reviewed_by": {
+      "type": ["string", "null"]
+    },
+    "reviewed_at": {
+      "type": ["string", "null"],
+      "format": "date-time"
+    }
+  },
+  "additionalProperties": false
+}

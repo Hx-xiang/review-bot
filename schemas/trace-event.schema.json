@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://review-bot.local/schemas/trace-event.schema.json",
+  "title": "TraceEvent",
+  "type": "object",
+  "required": [
+    "trace_id",
+    "execution_id",
+    "event_id",
+    "event_type",
+    "timestamp",
+    "message"
+  ],
+  "properties": {
+    "trace_id": { "type": "string" },
+    "execution_id": { "type": "string" },
+    "event_id": { "type": "string" },
+    "parent_event_id": {
+      "type": ["string", "null"]
+    },
+    "event_type": {
+      "type": "string",
+      "enum": [
+        "execution_started",
+        "context_retrieved",
+        "skill_started",
+        "skill_finished",
+        "finding_generated",
+        "policy_decision",
+        "guardrail_decision",
+        "comment_published",
+        "fix_proposed",
+        "feedback_received",
+        "memory_candidate_created",
+        "execution_finished",
+        "error"
+      ]
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "message": { "type": "string" },
+    "attributes": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "redaction_state": {
+      "type": "string",
+      "enum": ["raw", "redacted", "safe_to_persist"],
+      "default": "safe_to_persist"
+    }
+  },
+  "additionalProperties": false
+}

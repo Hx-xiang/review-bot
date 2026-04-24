@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://review-bot.local/schemas/memory-candidate.schema.json",
+  "title": "MemoryCandidate",
+  "type": "object",
+  "required": [
+    "candidate_id",
+    "source_execution_ids",
+    "scope",
+    "title",
+    "content",
+    "evidence",
+    "status",
+    "created_at"
+  ],
+  "properties": {
+    "candidate_id": { "type": "string" },
+    "source_execution_ids": {
+      "type": "array",
+      "items": { "type": "string" },
+      "minItems": 1
+    },
+    "scope": {
+      "type": "string",
+      "enum": ["repo", "org", "skills", "policies", "eval", "docs"]
+    },
+    "title": { "type": "string" },
+    "content": { "type": "string" },
+    "evidence": {
+      "type": "array",
+      "items": { "type": "string" },
+      "minItems": 1
+    },
+    "proposed_destination": {
+      "type": ["string", "null"]
+    },
+    "status": {
+      "type": "string",
+      "enum": ["candidate", "accepted", "rejected", "archived"]
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "reviewed_by": {
+      "type": ["string", "null"]
+    },
+    "reviewed_at": {
+      "type": ["string", "null"],
+      "format": "date-time"
+    }
+  },
+  "additionalProperties": false
+}

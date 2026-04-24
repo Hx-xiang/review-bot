@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://review-bot.local/schemas/execution-report.schema.json",
+  "title": "ExecutionReport",
+  "type": "object",
+  "required": [
+    "execution_id",
+    "summary",
+    "findings_total",
+    "comments_published",
+    "comments_suppressed",
+    "fix_proposals_generated",
+    "policy_decisions",
+    "guardrail_decisions",
+    "cost",
+    "latency_ms",
+    "artifacts"
+  ],
+  "properties": {
+    "execution_id": { "type": "string" },
+    "summary": { "type": "string" },
+    "findings_total": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "comments_published": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "comments_suppressed": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "fix_proposals_generated": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "policy_decisions": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "guardrail_decisions": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "cost": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "latency_ms": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "artifacts": {
+      "type": "array",
+      "items": { "type": "string" }
+    }
+  },
+  "additionalProperties": false
+}
