@@ -19,6 +19,7 @@ describe("runLocalReplay", () => {
     expect(result.reviewComments).toHaveLength(1);
     expect(result.executionReport.findings_total).toBe(1);
     expect(result.executionReport.comments_published).toBe(1);
+    expect(result.executionReport.guardrail_decisions).toContain("finding_evidence_resolved");
     expect(result.traceEvents.map((event) => event.event_type)).toContain("finding_generated");
   });
 
@@ -53,6 +54,7 @@ describe("runLocalReplay", () => {
     expect(result.executionReport.guardrail_decisions).toEqual([
       "evidence_present",
       "comment_budget_exhausted",
+      "finding_evidence_resolved",
     ]);
   });
 });

@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 
+import { validateFindingEvidence } from "../context/finding-evidence.js";
 import { evaluateOutputGuardrail } from "../guardrails/output-guardrail.js";
 import { applyReviewPolicy } from "../policies/review-policy.js";
 
@@ -168,6 +169,10 @@ export function runLocalReplay(input: unknown) {
       policyAppliedFinding.suppression_reason ??
       (guardrailDecision.passed ? null : "comment_budget_exhausted"),
   };
+  const evidenceDecision = validateFindingEvidence({
+    contextItems: contextBundle.items.map((item) => ({ contextId: item.context_id })),
+    findings: [{ findingId: finding.finding_id, evidence: finding.evidence }],
+  });
 
   const reviewComments = finding.should_publish
     ? [
@@ -192,7 +197,7 @@ export function runLocalReplay(input: unknown) {
     comments_suppressed: suppressedCount,
     fix_proposals_generated: 0,
     policy_decisions: [policyDecision?.reason ?? "policy_not_evaluated"],
-    guardrail_decisions: guardrailDecision.decisions,
+    guardrail_decisions: [...guardrailDecision.decisions, ...evidenceDecision.decisions],
     cost: { tokens: 0 },
     latency_ms: execution.latency_ms,
     artifacts: [traceId],
