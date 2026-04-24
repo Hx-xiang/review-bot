@@ -33,7 +33,13 @@
       "properties": {
         "kind": {
           "type": "string",
-          "enum": ["pull_request", "issue_comment", "pull_request_review_comment", "manual", "replay"]
+          "enum": [
+            "pull_request",
+            "issue_comment",
+            "pull_request_review_comment",
+            "manual",
+            "replay"
+          ]
         },
         "event": {
           "type": ["string", "null"]

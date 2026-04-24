@@ -3,14 +3,7 @@
   "$id": "https://review-bot.local/schemas/trace-event.schema.json",
   "title": "TraceEvent",
   "type": "object",
-  "required": [
-    "trace_id",
-    "execution_id",
-    "event_id",
-    "event_type",
-    "timestamp",
-    "message"
-  ],
+  "required": ["trace_id", "execution_id", "event_id", "event_type", "timestamp", "message"],
   "properties": {
     "trace_id": { "type": "string" },
     "execution_id": { "type": "string" },
