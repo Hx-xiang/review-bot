@@ -1,0 +1,17 @@
+{
+  "name": "review-bot",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "GitHub PR Review Harness Engine",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "lint": "eslint .",
+    "format:check": "prettier --check .",
+    "validate:schemas": "node scripts/validate-schemas.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
