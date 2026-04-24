@@ -1,0 +1,24 @@
+import { readFile } from "node:fs/promises";
+
+import { describe, expect, it } from "vitest";
+
+import { runLocalReplay } from "../../src/harness/local-replay.js";
+
+describe("runLocalReplay", () => {
+  it("turns a PR fixture into a review execution report", async () => {
+    const fixture: unknown = JSON.parse(
+      await readFile("tests/fixtures/replay/simple-pr.json", "utf8"),
+    );
+
+    const result = runLocalReplay(fixture);
+
+    expect(result.execution.review_target.repository).toBe("acme/review-target");
+    expect(result.reviewPlan.mode).toBe("dry-run");
+    expect(result.contextBundle.items).toHaveLength(2);
+    expect(result.findings).toHaveLength(1);
+    expect(result.reviewComments).toHaveLength(1);
+    expect(result.executionReport.findings_total).toBe(1);
+    expect(result.executionReport.comments_published).toBe(1);
+    expect(result.traceEvents.map((event) => event.event_type)).toContain("finding_generated");
+  });
+});
