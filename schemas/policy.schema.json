@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://review-bot.local/schemas/policy.schema.json",
+  "title": "Policy",
+  "type": "object",
+  "required": [
+    "policy_id",
+    "version",
+    "language",
+    "min_confidence",
+    "require_evidence",
+    "allow_nits",
+    "max_comments",
+    "blocked_paths",
+    "required_guardrails",
+    "allow_publish",
+    "allow_fix_proposal",
+    "allow_memory_write"
+  ],
+  "properties": {
+    "policy_id": { "type": "string" },
+    "version": { "type": "string" },
+    "language": {
+      "type": "string",
+      "enum": ["zh-CN", "en-US"]
+    },
+    "min_confidence": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "require_evidence": { "type": "boolean" },
+    "allow_nits": { "type": "boolean" },
+    "max_comments": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "blocked_paths": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "required_guardrails": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "allow_publish": { "type": "boolean" },
+    "allow_fix_proposal": { "type": "boolean" },
+    "allow_memory_write": { "type": "boolean" },
+    "metadata": {
+      "type": "object",
+      "additionalProperties": true
+    }
+  },
+  "additionalProperties": false
+}

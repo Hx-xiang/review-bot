@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://review-bot.local/schemas/review-target.schema.json",
+  "title": "ReviewTarget",
+  "type": "object",
+  "required": [
+    "platform",
+    "repository",
+    "pull_request_number",
+    "base_sha",
+    "head_sha",
+    "trigger",
+    "requested_by"
+  ],
+  "properties": {
+    "platform": {
+      "type": "string",
+      "enum": ["github"]
+    },
+    "repository": {
+      "type": "string",
+      "pattern": "^[^/]+/[^/]+$"
+    },
+    "pull_request_number": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "base_sha": { "type": "string" },
+    "head_sha": { "type": "string" },
+    "trigger": {
+      "type": "object",
+      "required": ["kind"],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": ["pull_request", "issue_comment", "pull_request_review_comment", "manual", "replay"]
+        },
+        "event": {
+          "type": ["string", "null"]
+        },
+        "action": {
+          "type": ["string", "null"]
+        },
+        "delivery_id": {
+          "type": ["string", "null"]
+        },
+        "command": {
+          "type": ["string", "null"]
+        }
+      },
+      "additionalProperties": false
+    },
+    "requested_by": {
+      "type": ["string", "null"]
+    }
+  },
+  "additionalProperties": false
+}

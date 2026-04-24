@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://review-bot.local/schemas/review-plan.schema.json",
+  "title": "ReviewPlan",
+  "type": "object",
+  "required": [
+    "plan_id",
+    "execution_id",
+    "mode",
+    "skills",
+    "policy",
+    "context_budget",
+    "comment_budget",
+    "allow_fix_proposal",
+    "trace_enabled",
+    "guardrails"
+  ],
+  "properties": {
+    "plan_id": { "type": "string" },
+    "execution_id": { "type": "string" },
+    "mode": {
+      "type": "string",
+      "enum": ["dry-run", "shadow", "publish", "fix-suggest-only", "eval-replay"]
+    },
+    "skills": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "policy": {
+      "$ref": "policy.schema.json"
+    },
+    "context_budget": {
+      "type": "object",
+      "required": ["max_context_tokens", "max_files_read", "max_retrieval_depth"],
+      "properties": {
+        "max_context_tokens": { "type": "integer", "minimum": 1 },
+        "max_files_read": { "type": "integer", "minimum": 0 },
+        "max_related_files": { "type": "integer", "minimum": 0 },
+        "max_test_files": { "type": "integer", "minimum": 0 },
+        "max_repo_docs": { "type": "integer", "minimum": 0 },
+        "max_history_items": { "type": "integer", "minimum": 0 },
+        "max_retrieval_depth": { "type": "integer", "minimum": 0 },
+        "max_retrieval_time_ms": { "type": "integer", "minimum": 0 }
+      },
+      "additionalProperties": false
+    },
+    "comment_budget": {
+      "type": "object",
+      "required": ["max_comments"],
+      "properties": {
+        "max_comments": { "type": "integer", "minimum": 0 },
+        "max_comments_per_file": { "type": "integer", "minimum": 0 }
+      },
+      "additionalProperties": false
+    },
+    "allow_fix_proposal": { "type": "boolean" },
+    "trace_enabled": { "type": "boolean" },
+    "guardrails": {
+      "type": "array",
+      "items": { "type": "string" }
+    }
+  },
+  "additionalProperties": false
+}

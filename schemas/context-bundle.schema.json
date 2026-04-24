@@ -1,0 +1,82 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://review-bot.local/schemas/context-bundle.schema.json",
+  "title": "ContextBundle",
+  "type": "object",
+  "required": [
+    "execution_id",
+    "items",
+    "retrieval_trace",
+    "token_budget_used"
+  ],
+  "properties": {
+    "execution_id": { "type": "string" },
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["context_id", "source_type", "source_ref", "layer", "content", "redaction_state"],
+        "properties": {
+          "context_id": { "type": "string" },
+          "source_type": {
+            "type": "string",
+            "enum": ["pr_metadata", "diff", "file", "symbol", "test", "config", "repo_doc", "memory", "eval_history", "github_api", "command"]
+          },
+          "source_ref": { "type": "string" },
+          "layer": {
+            "type": "string",
+            "enum": ["L0_PR_METADATA", "L1_DIFF", "L2_CHANGED_FILE", "L3_DIRECT_DEPENDENCY", "L4_TESTS", "L5_REPO_RULES", "L6_HISTORY"]
+          },
+          "content": { "type": "string" },
+          "content_hash": {
+            "type": ["string", "null"]
+          },
+          "token_estimate": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "redaction_state": {
+            "type": "string",
+            "enum": ["raw", "redacted", "safe_to_persist"]
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "retrieval_trace": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["context_id", "source_type", "source_ref", "layer", "reason", "requested_by", "cache_status", "redaction_state"],
+        "properties": {
+          "context_id": { "type": "string" },
+          "source_type": { "type": "string" },
+          "source_ref": { "type": "string" },
+          "layer": { "type": "string" },
+          "reason": { "type": "string" },
+          "requested_by": { "type": "string" },
+          "token_estimate": { "type": "integer", "minimum": 0 },
+          "content_hash": { "type": ["string", "null"] },
+          "cache_status": {
+            "type": "string",
+            "enum": ["hit", "miss", "bypass", "expired"]
+          },
+          "redaction_state": {
+            "type": "string",
+            "enum": ["raw", "redacted", "safe_to_persist"]
+          },
+          "expires_at": {
+            "type": ["string", "null"],
+            "format": "date-time"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "token_budget_used": {
+      "type": "integer",
+      "minimum": 0
+    }
+  },
+  "additionalProperties": false
+}

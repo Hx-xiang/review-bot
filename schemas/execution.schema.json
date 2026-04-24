@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://review-bot.local/schemas/execution.schema.json",
+  "title": "Execution",
+  "type": "object",
+  "required": [
+    "execution_id",
+    "idempotency_key",
+    "review_target",
+    "status",
+    "started_at",
+    "selected_skills",
+    "selected_policy",
+    "prompt_versions",
+    "schema_versions",
+    "cost",
+    "latency_ms"
+  ],
+  "properties": {
+    "execution_id": { "type": "string" },
+    "idempotency_key": { "type": "string" },
+    "review_target": {
+      "$ref": "review-target.schema.json"
+    },
+    "status": {
+      "type": "string",
+      "enum": ["queued", "running", "succeeded", "failed", "cancelled", "skipped", "rate_limited"]
+    },
+    "started_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "finished_at": {
+      "type": ["string", "null"],
+      "format": "date-time"
+    },
+    "selected_skills": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "selected_policy": { "type": "string" },
+    "prompt_versions": {
+      "type": "object",
+      "additionalProperties": { "type": "string" }
+    },
+    "schema_versions": {
+      "type": "object",
+      "additionalProperties": { "type": "string" }
+    },
+    "cost": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "latency_ms": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "failure_reason": {
+      "type": ["string", "null"]
+    }
+  },
+  "additionalProperties": false
+}
