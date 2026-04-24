@@ -6,10 +6,12 @@
   "description": "GitHub PR Review Harness Engine",
   "scripts": {
     "typecheck": "tsc --noEmit",
+    "build": "tsc -p tsconfig.build.json",
     "test": "vitest run",
     "lint": "eslint .",
     "format:check": "prettier --check .",
-    "validate:schemas": "node scripts/validate-schemas.mjs"
+    "validate:schemas": "node scripts/validate-schemas.mjs",
+    "replay": "npm run build --silent && node dist/scripts/replay.js"
   },
   "engines": {
     "node": ">=20"
