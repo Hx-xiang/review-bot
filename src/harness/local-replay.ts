@@ -1,5 +1,7 @@
 import { createHash } from "node:crypto";
 
+import { applyReviewPolicy } from "../policies/review-policy.js";
+
 type ReplayTrigger = {
   kind: "replay";
   event: string | null;
@@ -24,6 +26,7 @@ type ReplayFixture = {
     path: string;
     content: string;
   }>;
+  finding_confidence?: number;
 };
 
 export function runLocalReplay(input: unknown) {
@@ -113,41 +116,68 @@ export function runLocalReplay(input: unknown) {
   };
 
   const contextBundle = buildContextBundle(executionId, fixture);
-  const finding = {
+  const policyFinding = {
     finding_id: `finding_${hash(`${executionId}:null-session`)}`,
     skill: "bug-risk-review",
     title: "新增空值返回路径需要确认调用方处理",
     severity: "medium" as const,
-    confidence: 0.86,
+    confidence: fixture.finding_confidence ?? 0.86,
     category: "bug-risk",
     file_path: fixture.diff_files[0]?.path ?? "unknown",
     line: 2,
     evidence: [contextBundle.items[0]?.context_id ?? "ctx_missing"],
     reasoning_summary: "diff 新增了 null 返回路径，相关测试只覆盖了有 userId 的路径。",
     suggested_action: "补充无 userId 调用方行为或测试，确认 null 返回不会破坏调用方。",
-    should_publish: true,
+    should_publish: false,
     suppression_reason: null,
   };
-
-  const reviewComment = {
-    comment_id: `comment_${hash(finding.finding_id)}`,
-    finding_id: finding.finding_id,
-    body: "这里新增了 `null` 返回路径，但现有测试只覆盖有 `userId` 的场景。建议补充无 `userId` 的调用方行为或测试，确认调用方能处理该返回值。",
-    file_path: finding.file_path,
-    line: 2,
-    side: "RIGHT" as const,
-    kind: "inline" as const,
+  const [policyDecision] = applyReviewPolicy({
+    findings: [
+      {
+        findingId: policyFinding.finding_id,
+        confidence: policyFinding.confidence,
+        evidence: policyFinding.evidence,
+      },
+    ],
+    policy: {
+      minConfidence: policy.min_confidence,
+      requireEvidence: policy.require_evidence,
+      maxComments: policy.max_comments,
+    },
+  });
+  const finding = {
+    ...policyFinding,
+    should_publish: policyDecision?.shouldPublish ?? false,
+    suppression_reason:
+      policyDecision && !policyDecision.shouldPublish ? policyDecision.reason : null,
   };
+
+  const reviewComments = finding.should_publish
+    ? [
+        {
+          comment_id: `comment_${hash(finding.finding_id)}`,
+          finding_id: finding.finding_id,
+          body: "这里新增了 `null` 返回路径，但现有测试只覆盖有 `userId` 的场景。建议补充无 `userId` 的调用方行为或测试，确认调用方能处理该返回值。",
+          file_path: finding.file_path,
+          line: 2,
+          side: "RIGHT" as const,
+          kind: "inline" as const,
+        },
+      ]
+    : [];
+  const suppressedCount = finding.should_publish ? 0 : 1;
 
   const executionReport = {
     execution_id: executionId,
-    summary: "本地 replay 生成 1 条候选问题，并发布 1 条 dry-run 评论草稿。",
+    summary: `本地 replay 生成 1 条候选问题，并发布 ${String(reviewComments.length)} 条 dry-run 评论草稿。`,
     findings_total: 1,
-    comments_published: 1,
-    comments_suppressed: 0,
+    comments_published: reviewComments.length,
+    comments_suppressed: suppressedCount,
     fix_proposals_generated: 0,
-    policy_decisions: ["finding_confidence_above_threshold"],
-    guardrail_decisions: ["evidence_present", "comment_budget_available"],
+    policy_decisions: [policyDecision?.reason ?? "policy_not_evaluated"],
+    guardrail_decisions: finding.should_publish
+      ? ["evidence_present", "comment_budget_available"]
+      : ["not_published"],
     cost: { tokens: 0 },
     latency_ms: execution.latency_ms,
     artifacts: [traceId],
@@ -166,7 +196,7 @@ export function runLocalReplay(input: unknown) {
     reviewPlan,
     contextBundle,
     findings: [finding],
-    reviewComments: [reviewComment],
+    reviewComments,
     executionReport,
     traceEvents,
   };

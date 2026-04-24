@@ -21,4 +21,19 @@ describe("runLocalReplay", () => {
     expect(result.executionReport.comments_published).toBe(1);
     expect(result.traceEvents.map((event) => event.event_type)).toContain("finding_generated");
   });
+
+  it("suppresses low confidence findings before creating comments", async () => {
+    const fixture: unknown = JSON.parse(
+      await readFile("tests/fixtures/replay/low-confidence-pr.json", "utf8"),
+    );
+
+    const result = runLocalReplay(fixture);
+
+    expect(result.findings).toHaveLength(1);
+    expect(result.findings[0]?.should_publish).toBe(false);
+    expect(result.findings[0]?.suppression_reason).toBe("confidence_below_threshold");
+    expect(result.reviewComments).toEqual([]);
+    expect(result.executionReport.comments_published).toBe(0);
+    expect(result.executionReport.comments_suppressed).toBe(1);
+  });
 });
