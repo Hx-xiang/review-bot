@@ -11,7 +11,8 @@
     "lint": "eslint .",
     "format:check": "prettier --check .",
     "validate:schemas": "node scripts/validate-schemas.mjs",
-    "replay": "npm run build --silent && node dist/scripts/replay.js"
+    "replay": "npm run build --silent && node dist/scripts/replay.js",
+    "github:read-pr": "npm run build --silent && node dist/scripts/github-read-pr.js"
   },
   "engines": {
     "node": ">=20"
